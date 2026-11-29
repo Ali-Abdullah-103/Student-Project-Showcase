@@ -286,3 +286,15 @@ legend { font-weight: 700; padding: 0 0.4rem; }
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* ---- Assignment 2 additions ---- */
+.state-box { display: flex; align-items: center; gap: .75rem; padding: 1.25rem; margin: 1rem 0; border: 1px dashed var(--border, #c9d1e0); border-radius: 10px; background: #fff; }
+.state-box[hidden], .edit-banner[hidden] { display: none; }
+.state-error { flex-direction: column; align-items: flex-start; border-color: #b3261e; color: #b3261e; }
+.spinner { width: 1.1rem; height: 1.1rem; border: 3px solid #c9d1e0; border-top-color: #2f5bea; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.chip-mine { background: #e6f4ea; color: #14532d; }
+.btn-danger { background: #fff; color: #b3261e; border: 1px solid #b3261e; }
+.btn-danger:hover { background: #b3261e; color: #fff; }
+.edit-banner { padding: .5rem .75rem; border-left: 4px solid #2f5bea; background: #eef2ff; border-radius: 4px; }

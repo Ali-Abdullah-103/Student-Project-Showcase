@@ -1,9 +1,16 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../src/bootstrap.php';
+security_headers();
+$csrf = csrf_token();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Student Project Showcase – browse, filter and submit SEECS student projects.">
+  <meta name="csrf-token" content="<?= e($csrf) ?>">
   <title>Student Project Showcase</title>
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -91,6 +98,13 @@
 
         <div class="tag-cloud" id="tagCloud" aria-label="Filter by technology tag"></div>
 
+        <div class="state-box" id="loadingState" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span> Loading projects from the server…
+        </div>
+        <div class="state-box state-error" id="errorState" role="alert" hidden>
+          <p id="errorMessage">Could not load projects.</p>
+          <button type="button" class="btn btn-primary btn-small" id="retryLoad">Try again</button>
+        </div>
         <p class="result-count" id="resultCount" aria-live="polite"></p>
         <ul class="project-grid" id="projectGrid"></ul>
         <div class="empty-state" id="emptyState" hidden>
@@ -106,6 +120,7 @@
       <div class="container submit-layout">
         <div class="submit-intro">
           <h2 id="submitTitle">Submit a project</h2>
+          <p class="edit-banner" id="editBanner" hidden>Editing a project you submitted. Save to update it, or cancel.</p>
           <p>Add your project to the showcase. Fields marked <abbr title="required">*</abbr> are required.</p>
           <aside class="rule-box" aria-labelledby="ruleTitle">
             <h3 id="ruleTitle">Showcase rules</h3>
@@ -113,6 +128,7 @@
               <li>Teams have <strong>1 to 4</strong> members.</li>
               <li>A title may appear only <strong>once per semester</strong>.</li>
               <li>Projects are <strong>Featured</strong> only with a GitHub repository <em>and</em> a live demo link.</li>
+              <li>You can edit or delete only the projects <strong>you</strong> submitted (session ownership).</li>
             </ul>
           </aside>
         </div>
@@ -193,7 +209,8 @@
           </fieldset>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary">Add project</button>
+            <button type="submit" class="btn btn-primary" id="submitBtn">Add project</button>
+            <button type="button" class="btn btn-ghost" id="cancelEdit" hidden>Cancel edit</button>
             <button type="reset" class="btn btn-ghost">Reset</button>
           </div>
           <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
@@ -226,7 +243,7 @@
     <section id="shortlist" class="section section-alt" aria-labelledby="shortlistTitle">
       <div class="container">
         <h2 id="shortlistTitle">Your shortlist</h2>
-        <p>Save projects to review later (for example, as a reviewer or recruiter). The list is kept in this browser only.</p>
+        <p>Save projects to review later (for example, as a reviewer or recruiter). The shortlist is a non-sensitive preference kept in this browser only (localStorage).</p>
         <ul class="shortlist" id="shortlistList"></ul>
         <p class="empty-note" id="shortlistEmpty">Nothing saved yet. Use <strong>☆ Save</strong> on any project card.</p>
       </div>
@@ -246,11 +263,10 @@
 
   <footer class="site-footer">
     <div class="container">
-      <p>Student Project Showcase · CS344 Web Engineering · Assignment 1 (client-side only). Sample data is fictional.</p>
+      <p>Student Project Showcase · CS344 Web Engineering · Assignment 2 (PHP + SQLite + Fetch). Sample data is fictional.</p>
     </div>
   </footer>
 
-  <script src="js/data.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

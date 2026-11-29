@@ -1,69 +1,76 @@
-# Student Project Showcase
+# Student Project Showcase – Assignment 2 (PHP + SQLite + Fetch)
 
-A responsive web app for publishing and discovering student projects. Students add their semester projects, and visitors such as faculty reviewers, recruiters and other students can search, filter and shortlist them.
+**Course:** CS344 Web Engineering
+**Student:** Ali Abdullah Abbasi (SE-15-B, Qalam ID 515940)
+**Assigned idea:** #31 Student Project Showcase
+**Repository:** https://github.com/Ali-Abdullah-103/Student-Project-Showcase/tree/assignment-2
 
-**Live demo:** [ali-abdullah-103.github.io/Student-Project-Showcase](https://ali-abdullah-103.github.io/Student-Project-Showcase/)
-
-Built with plain HTML, CSS and JavaScript: no frameworks, libraries or build step.
+## Assigned idea and rules
+Students publish their semester projects; visitors browse, search, shortlist and like them. The assigned rules are enforced by the PHP server (not only in the browser):
+1. A team has 1 to 4 members.
+2. A project title may appear only once per semester (case-insensitive) – also a `UNIQUE (title_key, semester)` database constraint.
+3. A project is *Featured* only when it has both a GitHub repository URL and a live demo URL (computed by the server).
 
 ## Features
+- **CRUD:** create, read, update and delete projects (plus likes) through one PHP JSON endpoint.
+- **Fetch UI:** `fetch` + `async/await`, no page reloads; loading, success, empty and error states.
+- **Database:** SQLite via PDO, schema in `db/schema.sql`, seed script `db/seed.php` (8 sample projects).
+- **Protections:** server-side validation, prepared statements, output encoding, session ownership, CSRF token.
+- **Tests:** 16 automated HTTP checks (`tests/run_tests.php`).
 
-- **Browse projects.** Cards show category, course, semester, team size, summary and technologies.
-- **Search and filter.** Live keyword search across titles, summaries, courses, technologies and team members. Filters for category, semester and Featured projects, plus clickable technology tags. Sort by newest, most liked or title.
-- **Project details.** A popup shows the full team, technologies, repository and demo links, and contact email.
-- **Submit a project.** The form checks every field as you go and explains each problem next to the field.
-- **Likes and shortlist.** Like projects and save them to a personal shortlist to review later.
-- **Statistics.** Projects by category, most-used technologies, average team size and the most-liked project, updated as projects are added.
-- **Responsive.** Separate layouts for mobile, tablet (600 px and up) and desktop (960 px and up).
-- **Accessible.** Keyboard navigation, a skip link, labelled form fields, error messages announced to screen readers, and visible focus outlines.
+## Setup and run
+Requirements: PHP 8.x CLI with the `pdo_sqlite` and `mbstring` extensions enabled (developed on PHP 8.3; runs on 8.4 and 8.5).
 
-## Showcase rules
-
-| Rule | Enforced by |
-|---|---|
-| A team has 1 to 4 members | Submit form |
-| A title can be used only once per semester | Submit form (checked again when the semester changes) |
-| A project is **Featured** only with both a GitHub repository and a live demo link | Badge, filter and live preview in the form |
-
-## Running locally
-
-Clone the repository, then either:
-
-- open `index.html` in a modern browser, or
-- serve the folder:
-  ```bash
-  python -m http.server 8000
-  ```
-  and visit http://localhost:8000.
-
-## Project structure
-
+```bash
+git clone -b assignment-2 https://github.com/Ali-Abdullah-103/Student-Project-Showcase.git
+cd Student-Project-Showcase
+php db/seed.php            # creates data/showcase.sqlite and loads the sample projects (--reset reloads)
+php -S localhost:8000 -t public
 ```
-├── index.html      Page structure: header, hero, browse, submit, stats, shortlist, detail dialog
-├── css/styles.css  Mobile-first styles; breakpoints at 600px and 960px
-├── js/data.js      Categories, semesters and 8 sample projects
-└── js/app.js       State, filtering, rendering, event handling and form validation
+Open http://localhost:8000.
+
+Run the tests (starts its own temporary server on port 8099 and a throw-away database):
+```bash
+php tests/run_tests.php
 ```
 
-## Data and storage
+**Windows notes:** check extensions with `php -m | Select-String -Pattern "pdo_sqlite|mbstring"`. If missing, run `php --ini`; if no `php.ini` is loaded, copy `php.ini-development` to `php.ini` in the PHP folder, then remove the leading `;` from `extension_dir = "ext"`, `extension=mbstring`, `extension=pdo_sqlite` and `extension=sqlite3`, and open a new terminal. If port 8000 is busy, use e.g. `php -S localhost:8080 -t public`.
 
-The app runs entirely in the browser and has no server. The sample projects come from `js/data.js`. Projects you add, likes and your shortlist are saved in your browser's `localStorage`, so they:
+## Project layout
+```
+public/index.php        page (CSRF token in a <meta> tag, encoded with htmlspecialchars)
+public/api/projects.php JSON endpoint: GET list/one, POST create, POST ?action=like, PUT update, DELETE
+public/js/app.js        UI: fetch + async/await and the loading/empty/error/success states
+public/css/styles.css   styles
+src/bootstrap.php       PDO connection, session, CSRF, JSON helpers, security headers
+src/projects.php        validation + database functions (prepared statements)
+db/schema.sql, db/seed.php, db/seed.json
+tests/run_tests.php     automated tests
+```
 
-- stay after a page reload,
-- are visible only on that browser and device,
-- can be cleared by deleting the `sps-*` keys in DevTools → Application → Local Storage.
+## JSON API
+| Method & URL | Purpose | Success | Errors |
+| --- | --- | --- | --- |
+| `GET api/projects.php` / `?id=N` | List / read | 200 | 400 bad id, 404 |
+| `POST api/projects.php` | Create (JSON body) | 201 | 403 CSRF, 422 validation |
+| `PUT api/projects.php?id=N` | Update own project | 200 | 403 not owner / CSRF, 404, 422 |
+| `DELETE api/projects.php?id=N` | Delete own project | 200 | 403, 404 |
+| `POST api/projects.php?id=N&action=like` | Like | 200 | 403 CSRF, 404 |
 
-If `localStorage` is unavailable, the app still works but doesn't save changes.
+Responses: `{ "ok": true, "data": … }` or `{ "ok": false, "message": "…", "errors": { "field": "…" } }`.
 
-All sample projects, names and links are fictional. Links use the reserved `example.app` and `example.edu` domains.
+## Security notes
+- **SQL injection:** every query with user input uses PDO prepared statements (real, non-emulated).
+- **Validation:** `validate_project()` re-checks every field (lengths, allowed categories/semesters, course pattern, email, GitHub/demo URLs, 1–4 unique member names, 1–6 tags, duplicate title per semester).
+- **Output encoding:** JSON uses `JSON_HEX_TAG|AMP|APOS|QUOT`; the browser inserts user text with `textContent` (never `innerHTML`); the PHP-rendered token uses `htmlspecialchars`; a CSP header (`script-src 'self'`) adds a second layer.
+- **Session ownership:** each session gets a random owner token; only the owner can edit or delete a project (seeded projects have no owner). Cookie is `HttpOnly`, `SameSite=Lax`.
+- **CSRF:** a per-session token must be sent in the `X-CSRF-Token` header on every POST/PUT/DELETE (`hash_equals`).
+- **Errors:** unexpected exceptions are logged server-side; the client sees a generic message.
+- **Browser storage:** only the shortlist (project ids), a non-sensitive preference.
+- No credentials or private data in the repository (`data/*.sqlite` is git-ignored).
 
-## Roadmap
+## Test cases
+`php tests/run_tests.php` covers: invalid/missing input → 422 with field errors; missing CSRF token → 403; successful create (201) and update (200); duplicate title → 422; update/delete another session's project → 403; delete seeded project → 403; unknown id → 404; non-numeric id → 400; SQL-injection text stored literally; `<script>` never appears raw in JSON; like counter; delete then 404. Result: **16 passed, 0 failed**.
 
-- A server API and database so submissions are shared across all users
-- Student and reviewer accounts with roles
-- Moderation and reviewer feedback on projects
-- Searchable public profiles for students
-
-## Credits
-
-Built by Ali Abdullah Abbasi for CS344 Web Engineering (Assignment 1, idea #31). No third-party code, images or fonts are used. Icons are Unicode characters, and the font is the system font stack.
+## Attribution
+No third-party libraries, templates, images or fonts. Sample records are fictional.

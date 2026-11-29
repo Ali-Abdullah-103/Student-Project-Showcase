@@ -1,18 +1,26 @@
 /* Student Project Showcase – vanilla JavaScript (no frameworks).
-   Everything runs in the browser; data comes from js/data.js plus any
-   projects the user adds (kept in localStorage when available). */
+   Assignment 2: projects now live in a PHP/SQLite database and are loaded and changed
+   through a JSON API with fetch() + async/await. Only the shortlist (a non-sensitive
+   preference) stays in localStorage. */
 "use strict";
 
 // ---------- Constants & state ----------
 const MAX_TEAM = 4;
 const MIN_TEAM = 1;
 const MAX_TAGS = 6;
-const STORAGE_KEYS = { added: "sps-added", likes: "sps-likes", saved: "sps-saved" };
+const STORAGE_KEYS = { saved: "sps-saved" };
+const API = "api/projects.php";
+const CSRF = document.querySelector('meta[name="csrf-token"]').content;
+let CATEGORIES = [];
+let SEMESTERS = [];
+const FIELD_IDS = { title: "pTitle", category: "pCategory", semester: "pSemester", course: "pCourse", summary: "pSummary",
+  tags: "pTags", members: "pMembers", email: "pEmail", repo: "pRepo", demo: "pDemo" };
 
 const state = {
   projects: [],
   filters: { q: "", category: "all", semester: "all", sort: "newest", featured: false, tag: null },
-  saved: new Set()
+  saved: new Set(),
+  editingId: null
 };
 
 // ---------- Small helpers ----------
@@ -61,27 +69,64 @@ function formatDate(iso) {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+// ---------- API helper ----------
+class ApiError extends Error {
+  constructor(message, status, errors) { super(message); this.status = status; this.errors = errors || {}; }
+}
+
+async function apiFetch(url, options = {}) {
+  const headers = { Accept: "application/json", "X-CSRF-Token": CSRF, ...(options.body ? { "Content-Type": "application/json" } : {}) };
+  let res;
+  try {
+    res = await fetch(url, { credentials: "same-origin", ...options, headers });
+  } catch (err) {
+    throw new ApiError("Network error – could not reach the server.", 0);
+  }
+  let body;
+  try { body = await res.json(); } catch (err) { throw new ApiError("The server sent an unreadable response.", res.status); }
+  if (!res.ok || !body.ok) throw new ApiError(body.message || "Request failed.", res.status, body.errors);
+  return body;
+}
+
+function setLoadState(mode, message = "") {
+  $("#loadingState").hidden = mode !== "loading";
+  $("#errorState").hidden = mode !== "error";
+  if (mode === "error") $("#errorMessage").textContent = message;
+  $("#projectGrid").hidden = mode !== "ready";
+  $("#resultCount").hidden = mode !== "ready";
+  if (mode !== "ready") $("#emptyState").hidden = true;
+}
+
+async function loadProjects() {
+  setLoadState("loading");
+  try {
+    const body = await apiFetch(API);
+    CATEGORIES = body.meta.categories;
+    SEMESTERS = body.meta.semesters;
+    state.projects = body.data;
+    if ($("#categoryFilter").options.length <= 1) {
+      fillSelect($("#categoryFilter"), CATEGORIES);
+      fillSelect($("#semesterFilter"), SEMESTERS);
+      fillSelect($("#pCategory"), CATEGORIES);
+      fillSelect($("#pSemester"), SEMESTERS);
+    }
+    setLoadState("ready");
+    renderAll();
+  } catch (err) {
+    setLoadState("error", err.message);
+  }
+}
+
 // ---------- Init ----------
 function init() {
-  const added = storageGet(STORAGE_KEYS.added, []);
-  const likes = storageGet(STORAGE_KEYS.likes, {});
-  state.projects = [...SAMPLE_PROJECTS, ...added].map((p) => ({
-    ...p,
-    likes: likes[p.id] != null ? likes[p.id] : p.likes
-  }));
   state.saved = new Set(storageGet(STORAGE_KEYS.saved, []));
-
-  fillSelect($("#categoryFilter"), CATEGORIES);
-  fillSelect($("#semesterFilter"), SEMESTERS);
-  fillSelect($("#pCategory"), CATEGORIES);
-  fillSelect($("#pSemester"), SEMESTERS);
-
   bindNav();
   bindFilters();
   bindForm();
   bindDialog();
-
-  renderAll();
+  $("#retryLoad").addEventListener("click", loadProjects);
+  $("#cancelEdit").addEventListener("click", () => $("#submitForm").reset());
+  loadProjects();
 }
 
 function fillSelect(select, values) {
@@ -208,7 +253,8 @@ function projectCard(p) {
     el("article", {},
       el("div", { class: "card-top" },
         el("span", { class: "chip chip-cat", text: p.category }),
-        featured ? el("span", { class: "chip chip-featured", text: "★ Featured" }) : null
+        featured ? el("span", { class: "chip chip-featured", text: "★ Featured" }) : null,
+        p.mine ? el("span", { class: "chip chip-mine", text: "Yours" }) : null
       ),
       el("h3", { class: "card-title" },
         el("button", { type: "button", class: "link-btn", "data-action": "open", "data-id": p.id, text: p.title })
@@ -228,13 +274,15 @@ function projectCard(p) {
           "data-action": "save", "data-id": p.id, "aria-pressed": String(saved),
           text: saved ? "★ Saved" : "☆ Save"
         }),
-        el("button", { type: "button", class: "btn btn-small btn-ghost", "data-action": "open", "data-id": p.id, text: "Details" })
+        el("button", { type: "button", class: "btn btn-small btn-ghost", "data-action": "open", "data-id": p.id, text: "Details" }),
+        p.mine ? el("button", { type: "button", class: "btn btn-small btn-ghost", "data-action": "edit", "data-id": p.id, text: "Edit", "aria-label": `Edit ${p.title}` }) : null,
+        p.mine ? el("button", { type: "button", class: "btn btn-small btn-danger", "data-action": "delete", "data-id": p.id, text: "Delete", "aria-label": `Delete ${p.title}` }) : null
       )
     )
   );
 }
 
-function handleCardClick(e) {
+async function handleCardClick(e) {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const id = Number(btn.dataset.id);
@@ -243,10 +291,7 @@ function handleCardClick(e) {
 
   switch (btn.dataset.action) {
     case "like":
-      project.likes += 1;
-      persistLikes();
-      renderProjects();
-      renderStats();
+      await likeProject(project, btn);
       break;
     case "save":
       toggleSaved(id);
@@ -254,13 +299,85 @@ function handleCardClick(e) {
     case "open":
       openDetail(project);
       break;
+    case "edit":
+      startEdit(project);
+      break;
+    case "delete":
+      await deleteProject(project, btn);
+      break;
   }
 }
 
-function persistLikes() {
-  const likes = {};
-  state.projects.forEach((p) => { likes[p.id] = p.likes; });
-  storageSet(STORAGE_KEYS.likes, likes);
+async function likeProject(project, btn) {
+  btn.disabled = true;
+  try {
+    const body = await apiFetch(`${API}?id=${project.id}&action=like`, { method: "POST" });
+    project.likes = body.data.likes;
+    renderProjects();
+    renderStats();
+  } catch (err) {
+    announce(`Could not like "${project.title}": ${err.message}`, true);
+    btn.disabled = false;
+  }
+}
+
+async function deleteProject(project, btn) {
+  if (!window.confirm(`Delete "${project.title}"? This cannot be undone.`)) return;
+  btn.disabled = true;
+  try {
+    await apiFetch(`${API}?id=${project.id}`, { method: "DELETE" });
+    state.projects = state.projects.filter((p) => p.id !== project.id);
+    state.saved.delete(project.id);
+    storageSet(STORAGE_KEYS.saved, [...state.saved]);
+    if (state.editingId === project.id) $("#submitForm").reset();
+    renderAll();
+    announce(`"${project.title}" was deleted.`);
+  } catch (err) {
+    announce(`Could not delete: ${err.message}`, true);
+    btn.disabled = false;
+  }
+}
+
+/** Show a message in the form status area (also used for card-level errors). */
+function announce(message, isError = false) {
+  const status = $("#formStatus");
+  status.textContent = message;
+  status.className = "form-status " + (isError ? "error-status" : "ok-status");
+}
+
+function startEdit(p) {
+  state.editingId = p.id;
+  const f = $("#submitForm");
+  f.reset();
+  setTimeout(() => {
+    state.editingId = p.id;               // reset handler clears edit mode, so set it again afterwards
+    $("#pTitle").value = p.title;
+    $("#pCategory").value = p.category;
+    $("#pSemester").value = p.semester;
+    $("#pCourse").value = p.course;
+    $("#pSummary").value = p.summary;
+    $("#pTags").value = p.tags.join(", ");
+    $("#pMembers").value = p.members.join(", ");
+    $("#pEmail").value = p.email;
+    $("#pRepo").value = p.repo;
+    $("#pDemo").value = p.demo;
+    $("#summaryCounter").textContent = p.summary.length;
+    updateFeaturedPreview();
+    $("#submitBtn").textContent = "Save changes";
+    $("#cancelEdit").hidden = false;
+    $("#editBanner").hidden = false;
+    $("#submitTitle").textContent = "Edit project";
+    $("#pTitle").focus();
+    $("#submit").scrollIntoView({ behavior: "smooth" });
+  }, 0);
+}
+
+function exitEditMode() {
+  state.editingId = null;
+  $("#submitBtn").textContent = "Add project";
+  $("#cancelEdit").hidden = true;
+  $("#editBanner").hidden = true;
+  $("#submitTitle").textContent = "Submit a project";
 }
 
 function toggleSaved(id) {
@@ -408,6 +525,7 @@ function bindForm() {
 
   form.addEventListener("submit", handleSubmit);
   form.addEventListener("reset", () => {
+    exitEditMode();
     setTimeout(() => {
       form.querySelectorAll(".error").forEach((e) => { e.textContent = ""; });
       form.querySelectorAll("[aria-invalid]").forEach((f) => f.removeAttribute("aria-invalid"));
@@ -440,7 +558,7 @@ function customError(field) {
       if (!value) return "";
       const semester = $("#pSemester").value;
       const dup = state.projects.some((p) =>
-        normalise(p.title) === normalise(value) && (!semester || p.semester === semester));
+        p.id !== state.editingId && normalise(p.title) === normalise(value) && (!semester || p.semester === semester));
       if (dup) return semester
         ? `"${value}" already exists in ${semester}. Choose another title.`
         : `"${value}" already exists. Pick a semester or change the title.`;
@@ -496,7 +614,7 @@ function validateField(field) {
   return ok;
 }
 
-function handleSubmit(e) {
+async function handleSubmit(e) {
   e.preventDefault();
   const form = e.target;
   const fields = [...form.querySelectorAll("input, select, textarea")];
@@ -506,14 +624,12 @@ function handleSubmit(e) {
   if (results.includes(false)) {
     const firstBad = fields[results.indexOf(false)];
     firstBad.focus();
-    status.textContent = `Please fix ${results.filter((r) => !r).length} highlighted field(s).`;
-    status.className = "form-status error-status";
+    announce(`Please fix ${results.filter((r) => !r).length} highlighted field(s).`, true);
     return;
   }
 
   const data = new FormData(form);
-  const project = {
-    id: Date.now(),
+  const payload = {
     title: data.get("title").trim(),
     category: data.get("category"),
     semester: data.get("semester"),
@@ -523,28 +639,43 @@ function handleSubmit(e) {
     members: splitList(data.get("members")),
     email: data.get("email").trim(),
     repo: data.get("repo").trim(),
-    demo: data.get("demo").trim(),
-    likes: 0,
-    added: new Date().toISOString().slice(0, 10)
+    demo: data.get("demo").trim()
   };
 
-  state.projects.push(project);
-  const added = storageGet(STORAGE_KEYS.added, []);
-  added.push(project);
-  storageSet(STORAGE_KEYS.added, added);
+  const editing = state.editingId;
+  const submitBtn = $("#submitBtn");
+  submitBtn.disabled = true;
+  announce(editing ? "Saving changes…" : "Adding project…");
+  try {
+    const body = await apiFetch(editing ? `${API}?id=${editing}` : API, {
+      method: editing ? "PUT" : "POST",
+      body: JSON.stringify(payload)
+    });
+    const saved = body.data;
+    if (editing) state.projects = state.projects.map((p) => (p.id === editing ? saved : p));
+    else state.projects.push(saved);
 
-  form.reset();
-  // reset handler clears status asynchronously, so set it afterwards
-  setTimeout(() => {
-    status.textContent = `"${project.title}" was added${isFeatured(project) ? " as a Featured project" : ""}.`;
-    status.className = "form-status ok-status";
-  }, 10);
-
-  resetFilters();
-  $("#filterForm").reset();
-  renderStats();
-  renderShortlist();
-  renderHero();
+    form.reset();
+    // reset handler clears status asynchronously, so set it afterwards
+    setTimeout(() => {
+      announce(`"${saved.title}" was ${editing ? "updated" : "added"}${saved.featured ? " as a Featured project" : ""}.`);
+    }, 10);
+    resetFilters();
+    $("#filterForm").reset();
+    renderAll();
+  } catch (err) {
+    // show server-side validation errors next to the matching fields
+    Object.entries(err.errors).forEach(([name, msg]) => {
+      const field = document.getElementById(FIELD_IDS[name]);
+      const errEl = field && document.getElementById(field.id + "Err");
+      if (errEl) { errEl.textContent = msg; field.setAttribute("aria-invalid", "true"); }
+    });
+    const firstId = Object.keys(err.errors).map((n) => FIELD_IDS[n]).find(Boolean);
+    if (firstId) document.getElementById(firstId).focus();
+    announce(err.message, true);
+  } finally {
+    submitBtn.disabled = false;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);
