@@ -45,7 +45,7 @@ export function LoginPage() {
 
   return (
     <section className="section auth-section" aria-labelledby="loginTitle">
-      <div className="container auth-layout">
+      <div className="container auth-single">
         <form className="submit-form auth-form" onSubmit={submit} noValidate>
           <h1 id="loginTitle" className="h2">Log in</h1>
           <AuthField id="loginEmail" label="Email" type="email" autoComplete="email" value={form.email} error={errors.email}
@@ -56,15 +56,6 @@ export function LoginPage() {
           {message && <p className="form-status error-status" role="alert">{message}</p>}
           <p>New here? <Link to="/register">Create a student account</Link></p>
         </form>
-        <aside className="rule-box demo-box" aria-labelledby="demoTitle">
-          <h2 id="demoTitle" className="h3">Demo accounts (seed data)</h2>
-          <dl className="highlight-list">
-            <dt>Student</dt><dd>hamza@example.edu<br /><code>Student#2026</code></dd>
-            <dt>Reviewer</dt><dd>reviewer@example.edu<br /><code>Review#2026</code></dd>
-            <dt>Admin</dt><dd>admin@example.edu<br /><code>Admin#2026</code></dd>
-          </dl>
-          <p className="help">Local demo only. Remove this box before a public deployment.</p>
-        </aside>
       </div>
     </section>
   );

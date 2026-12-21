@@ -91,7 +91,7 @@ npm run dev                 # API on :4000
 
 Then start the client as in Option A (Terminal 2).
 
-### Demo accounts (seed data, local demo only)
+### Demo accounts (seed data – work locally and on the live app)
 
 | Role | Email | Password |
 |---|---|---|
