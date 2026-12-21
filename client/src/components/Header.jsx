@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useShortlistContext } from "../context/ShortlistContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+
+export default function Header() {
+  const { user, logout } = useAuth();
+  const { ids } = useShortlistContext();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+
+  async function handleLogout() {
+    await logout();
+    close();
+    toast("You have been logged out.");
+    navigate("/");
+  }
+
+  const canSubmit = user && (user.role === "student" || user.role === "admin");
+  const canReview = user && (user.role === "reviewer" || user.role === "admin");
+
+  return (
+    <header className="site-header">
+      <div className="container header-inner">
+        <Link to="/" className="brand" aria-label="Student Project Showcase home" onClick={close}>
+          <span className="brand-mark" aria-hidden="true">SP</span>
+          <span className="brand-text">Project Showcase</span>
+        </Link>
+        <button className="nav-toggle" aria-expanded={open} aria-controls="siteNav" onClick={() => setOpen(!open)}>
+          <span className="sr-only">Toggle navigation</span>
+          <span className="bar" aria-hidden="true" />
+          <span className="bar" aria-hidden="true" />
+          <span className="bar" aria-hidden="true" />
+        </button>
+        <nav id="siteNav" className={`site-nav${open ? " open" : ""}`} aria-label="Main navigation">
+          <ul>
+            <li><NavLink to="/" end onClick={close}>Browse</NavLink></li>
+            {canSubmit && <li><NavLink to="/submit" onClick={close}>Submit</NavLink></li>}
+            {canReview && <li><NavLink to="/review-queue" onClick={close}>Review queue</NavLink></li>}
+            <li><NavLink to="/stats" onClick={close}>Stats</NavLink></li>
+            <li>
+              <NavLink to="/shortlist" onClick={close}>
+                Shortlist <span className="badge" aria-label={`${ids.length} saved`}>{ids.length}</span>
+              </NavLink>
+            </li>
+            {user?.role === "admin" && <li><NavLink to="/admin/users" onClick={close}>Users</NavLink></li>}
+            {user ? (
+              <li className="nav-user">
+                <span className="user-pill" title={user.email}>
+                  {user.name} <span className={`role-tag role-${user.role}`}>{user.role}</span>
+                </span>
+                <button type="button" className="btn btn-ghost btn-small" onClick={handleLogout}>Log out</button>
+              </li>
+            ) : (
+              <li className="nav-user">
+                <NavLink to="/login" className="btn btn-primary btn-small nav-btn" onClick={close}>Log in</NavLink>
+              </li>
+            )}
+          </ul>
+        </nav>
+      </div>
+    </header>
+  );
+}

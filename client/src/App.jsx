@@ -1,0 +1,53 @@
+import { useEffect } from "react";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
+import Header from "./components/Header.jsx";
+import RequireRole from "./components/RequireRole.jsx";
+import BrowsePage from "./pages/BrowsePage.jsx";
+import ProjectPage from "./pages/ProjectPage.jsx";
+import SubmitPage from "./pages/SubmitPage.jsx";
+import EditPage from "./pages/EditPage.jsx";
+import StatsPage from "./pages/StatsPage.jsx";
+import ShortlistPage from "./pages/ShortlistPage.jsx";
+import ReviewQueuePage from "./pages/ReviewQueuePage.jsx";
+import AdminUsersPage from "./pages/AdminUsersPage.jsx";
+import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
+import { EmptyState } from "./components/StatusBox.jsx";
+
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [pathname, hash]);
+  return null;
+}
+
+export default function App() {
+  return (
+    <>
+      <a className="skip-link" href="#main">Skip to main content</a>
+      <Header />
+      <ScrollToTop />
+      <main id="main" tabIndex={-1}>
+        <Routes>
+          <Route path="/" element={<BrowsePage />} />
+          <Route path="/projects/:id" element={<ProjectPage />} />
+          <Route path="/projects/:id/edit" element={<RequireRole><EditPage /></RequireRole>} />
+          <Route path="/submit" element={<RequireRole roles={["student", "admin"]}><SubmitPage /></RequireRole>} />
+          <Route path="/review-queue" element={<RequireRole roles={["reviewer", "admin"]}><ReviewQueuePage /></RequireRole>} />
+          <Route path="/admin/users" element={<RequireRole roles={["admin"]}><AdminUsersPage /></RequireRole>} />
+          <Route path="/stats" element={<StatsPage />} />
+          <Route path="/shortlist" element={<ShortlistPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="*" element={<div className="container section"><EmptyState title="Page not found" action={<Link className="btn btn-primary btn-small" to="/">Go to projects</Link>} /></div>} />
+        </Routes>
+      </main>
+      <footer className="site-footer">
+        <div className="container">
+          <p>Student Project Showcase · CS344 Web Engineering · Assignment 3 (React + Express + MongoDB). Sample data is fictional.</p>
+        </div>
+      </footer>
+    </>
+  );
+}

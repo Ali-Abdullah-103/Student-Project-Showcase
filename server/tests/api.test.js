@@ -1,0 +1,300 @@
+// API tests: normal operations and unauthorized/invalid operations.
+// Runs against a throw-away in-memory MongoDB, seeded with the demo data.
+process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = "test-secret-only-used-in-automated-tests";
+
+const request = require("supertest");
+const mongoose = require("mongoose");
+const { MongoMemoryServer } = require("mongodb-memory-server");
+const { createApp } = require("../src/app");
+const User = require("../src/models/User");
+const Project = require("../src/models/Project");
+const { seedDatabase, DEMO_PASSWORDS } = require("../scripts/seed-data");
+
+let mongod;
+let app;
+let seeded;
+
+const validProject = {
+  title: "Test Garden",
+  category: "Web App",
+  semester: "Fall 2026",
+  course: "cs344",
+  summary: "A small project used by the automated tests to exercise the API.",
+  tags: ["React", "Express", "MongoDB"],
+  members: ["Hamza Tariq", "Zoë Ahmed"],
+  email: "test@example.edu",
+  repo: "https://github.com/demo/test",
+  demo: "https://test.example.app"
+};
+
+async function loginAs(email, role) {
+  const agent = request.agent(app);
+  const res = await agent.post("/api/auth/login").send({ email, password: DEMO_PASSWORDS[role] });
+  expect(res.status).toBe(200);
+  return agent;
+}
+
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri("sps_test"));
+  app = createApp();
+});
+
+beforeEach(async () => {
+  seeded = await seedDatabase({ log: () => {} });
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongod.stop();
+});
+
+describe("Authentication", () => {
+  test("register creates a student account, stores a bcrypt hash and sets an HttpOnly cookie", async () => {
+    const res = await request(app).post("/api/auth/register").send({ name: "New Student", email: "New@Example.edu", password: "abc12345" });
+    expect(res.status).toBe(201);
+    expect(res.body.user).toMatchObject({ email: "new@example.edu", role: "student" });
+    expect(res.body.user.passwordHash).toBeUndefined();
+    expect(res.headers["set-cookie"][0]).toMatch(/sps_token=.*HttpOnly.*SameSite=Strict/i);
+    const stored = await User.findOne({ email: "new@example.edu" }).select("+passwordHash");
+    expect(stored.passwordHash).toMatch(/^\$2[aby]\$/);
+    expect(stored.passwordHash).not.toContain("abc12345");
+  });
+
+  test("register ignores a requested admin role (no privilege escalation)", async () => {
+    const res = await request(app).post("/api/auth/register").send({ name: "Sneaky User", email: "sneaky@example.edu", password: "abc12345", role: "admin" });
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe("student");
+  });
+
+  test("register rejects a weak password and a duplicate email", async () => {
+    const weak = await request(app).post("/api/auth/register").send({ name: "Weak Pass", email: "weak@example.edu", password: "short" });
+    expect(weak.status).toBe(422);
+    expect(weak.body.errors.password).toBeDefined();
+    const dup = await request(app).post("/api/auth/register").send({ name: "Copy Cat", email: "hamza@example.edu", password: "abc12345" });
+    expect(dup.status).toBe(409);
+  });
+
+  test("login with a wrong password returns 401 with a generic message", async () => {
+    const res = await request(app).post("/api/auth/login").send({ email: "hamza@example.edu", password: "wrong-pass1" });
+    expect(res.status).toBe(401);
+    expect(res.body.message).toBe("Incorrect email or password.");
+  });
+
+  test("/me returns 401 without a cookie and the user with one; a tampered token is rejected", async () => {
+    expect((await request(app).get("/api/auth/me")).status).toBe(401);
+    const agent = await loginAs("hamza@example.edu", "student");
+    const me = await agent.get("/api/auth/me");
+    expect(me.status).toBe(200);
+    expect(me.body.user.name).toBe("Hamza Tariq");
+    const forged = await request(app).get("/api/auth/me").set("Cookie", "sps_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.bad");
+    expect(forged.status).toBe(401);
+  });
+});
+
+describe("Projects – normal operations", () => {
+  test("GET /api/projects lists the 8 seeded projects with the Featured rule computed", async () => {
+    const res = await request(app).get("/api/projects");
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(8);
+    const leaf = res.body.data.find((p) => p.title === "LeafScan");
+    expect(leaf.featured).toBe(false); // repo but no demo
+    expect(res.body.data[0]).not.toHaveProperty("likedBy");
+    expect(res.body.data[0]).not.toHaveProperty("titleKey");
+  });
+
+  test("search and filters: keyword, category, featured, tag and sort", async () => {
+    const q = await request(app).get("/api/projects").query({ q: "urdu sentiment" });
+    expect(q.body.data.map((p) => p.title)).toEqual(["Urdu Sentiment Analyzer"]);
+    const ml = await request(app).get("/api/projects").query({ category: "Machine Learning" });
+    expect(ml.body.data.every((p) => p.category === "Machine Learning")).toBe(true);
+    const featured = await request(app).get("/api/projects").query({ featured: "true" });
+    expect(featured.body.data.every((p) => p.featured)).toBe(true);
+    const tag = await request(app).get("/api/projects").query({ tag: "javascript" });
+    expect(tag.body.data.length).toBeGreaterThan(0);
+    const liked = await request(app).get("/api/projects").query({ sort: "likes" });
+    expect(liked.body.data[0].title).toBe("Pixel Quest");
+  });
+
+  test("regex characters in search are treated as plain text", async () => {
+    const res = await request(app).get("/api/projects").query({ q: ".*(" });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(0);
+  });
+
+  test("a student creates (201), updates (200) and deletes (204) their own project", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const created = await agent.post("/api/projects").send(validProject);
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({ course: "CS344", featured: true, mine: true, canEdit: true });
+    const id = created.body.data.id;
+
+    const updated = await agent.put(`/api/projects/${id}`).send({ ...validProject, title: "Test Garden v2", demo: "" });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({ title: "Test Garden v2", featured: false });
+
+    expect((await agent.delete(`/api/projects/${id}`)).status).toBe(204);
+    expect((await request(app).get(`/api/projects/${id}`)).status).toBe(404);
+  });
+
+  test("likes toggle once per account", async () => {
+    const agent = await loginAs("zainab@example.edu", "student");
+    const id = seeded.byTitle.get("LeafScan").toString();
+    const first = await agent.post(`/api/projects/${id}/like`);
+    expect(first.body.data).toMatchObject({ likes: 58, likedByMe: true });
+    const second = await agent.post(`/api/projects/${id}/like`);
+    expect(second.body.data).toMatchObject({ likes: 57, likedByMe: false });
+  });
+
+  test("stats summary aggregates categories, tags and totals", async () => {
+    const res = await request(app).get("/api/stats");
+    expect(res.status).toBe(200);
+    expect(res.body.data.totals).toMatchObject({ projects: 8, featured: 5, reviews: 5 });
+    expect(res.body.data.byCategory).toHaveLength(6);
+    expect(res.body.data.mostLiked.title).toBe("Pixel Quest");
+  });
+});
+
+describe("Projects – validation and assigned rules", () => {
+  test("invalid or missing input -> 422 with field errors", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const res = await agent.post("/api/projects").send({ title: "ab", category: "Nope", members: "A1,B,C,D,E" });
+    expect(res.status).toBe(422);
+    expect(Object.keys(res.body.errors)).toEqual(expect.arrayContaining(["title", "category", "semester", "course", "summary", "tags", "members", "email"]));
+  });
+
+  test("rule: a team of 5 is rejected", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const res = await agent.post("/api/projects").send({ ...validProject, members: ["Ali One", "Ali Two", "Ali Three", "Ali Four", "Ali Five"] });
+    expect(res.status).toBe(422);
+    expect(res.body.errors.members).toMatch(/1–4/);
+  });
+
+  test("rule: duplicate title in the same semester -> 409 (case-insensitive); other semester is fine", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const dup = await agent.post("/api/projects").send({ ...validProject, title: "  campuseats " });
+    expect(dup.status).toBe(409);
+    expect(dup.body.errors.title).toBeDefined();
+    const other = await agent.post("/api/projects").send({ ...validProject, title: "CampusEats", semester: "Spring 2026" });
+    expect(other.status).toBe(201);
+  });
+
+  test("javascript: URLs and non-GitHub repos are rejected", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const res = await agent.post("/api/projects").send({ ...validProject, demo: "javascript:alert(1)", repo: "https://evil.example/x/y" });
+    expect(res.status).toBe(422);
+    expect(res.body.errors).toHaveProperty("demo");
+    expect(res.body.errors).toHaveProperty("repo");
+  });
+
+  test("malformed JSON -> 400, invalid id -> 400, unknown id -> 404", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const bad = await agent.post("/api/projects").set("Content-Type", "application/json").send("{bad json");
+    expect(bad.status).toBe(400);
+    expect((await request(app).get("/api/projects/abc")).status).toBe(400);
+    expect((await request(app).get(`/api/projects/${new mongoose.Types.ObjectId()}`)).status).toBe(404);
+  });
+
+  test("NoSQL-injection style values are rejected, not executed", async () => {
+    const res = await request(app).post("/api/auth/login").send({ email: { $ne: "" }, password: { $ne: "" } });
+    expect(res.status).toBe(422);
+  });
+});
+
+describe("Authorization – unauthorized operations", () => {
+  const someId = () => seeded.byTitle.get("CampusEats").toString(); // owned by Hamza
+
+  test("anonymous users cannot create, edit, delete or like -> 401", async () => {
+    expect((await request(app).post("/api/projects").send(validProject)).status).toBe(401);
+    expect((await request(app).put(`/api/projects/${someId()}`).send(validProject)).status).toBe(401);
+    expect((await request(app).delete(`/api/projects/${someId()}`)).status).toBe(401);
+    expect((await request(app).post(`/api/projects/${someId()}/like`)).status).toBe(401);
+  });
+
+  test("a student cannot edit or delete another student's project -> 403", async () => {
+    const agent = await loginAs("zainab@example.edu", "student");
+    expect((await agent.put(`/api/projects/${someId()}`).send(validProject)).status).toBe(403);
+    expect((await agent.delete(`/api/projects/${someId()}`)).status).toBe(403);
+    expect(await Project.exists({ _id: someId() })).toBeTruthy();
+  });
+
+  test("an admin can moderate (edit and delete) any project", async () => {
+    const admin = await loginAs("admin@example.edu", "admin");
+    const res = await admin.put(`/api/projects/${someId()}`).send({ ...validProject, title: "CampusEats (moderated)" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.canEdit).toBe(true);
+    expect((await admin.delete(`/api/projects/${someId()}`)).status).toBe(204);
+  });
+
+  test("reviewers cannot submit projects -> 403", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    expect((await reviewer.post("/api/projects").send(validProject)).status).toBe(403);
+  });
+
+  test("a state-changing request from a foreign Origin is blocked -> 403", async () => {
+    const agent = await loginAs("hamza@example.edu", "student");
+    const res = await agent.post("/api/projects").set("Origin", "https://evil.example").send(validProject);
+    expect(res.status).toBe(403);
+  });
+
+  test("non-admins cannot list users or change roles -> 403", async () => {
+    const student = await loginAs("hamza@example.edu", "student");
+    expect((await student.get("/api/users")).status).toBe(403);
+    const target = await User.findOne({ email: "zainab@example.edu" });
+    expect((await student.patch(`/api/users/${target._id}/role`).send({ role: "admin" })).status).toBe(403);
+  });
+
+  test("an admin can promote a student to reviewer; the new role applies immediately", async () => {
+    const admin = await loginAs("admin@example.edu", "admin");
+    const target = await User.findOne({ email: "zainab@example.edu" });
+    const res = await admin.patch(`/api/users/${target._id}/role`).send({ role: "reviewer" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.role).toBe("reviewer");
+  });
+});
+
+describe("Reviews (new feature)", () => {
+  const leafId = () => seeded.byTitle.get("LeafScan").toString();
+
+  test("a reviewer posts feedback (201) and the project's average rating updates", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const res = await reviewer.post(`/api/projects/${leafId()}/reviews`).send({ rating: 4, comment: "Good model accuracy; add a demo link." });
+    expect(res.status).toBe(201);
+    const project = await request(app).get(`/api/projects/${leafId()}`);
+    expect(project.body.data).toMatchObject({ ratingAvg: 4, ratingCount: 1 });
+    expect(project.body.data.reviews).toHaveLength(1);
+  });
+
+  test("the same reviewer cannot review twice -> 409; bad rating -> 422", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const campus = seeded.byTitle.get("CampusEats").toString(); // already reviewed in seed data
+    expect((await reviewer.post(`/api/projects/${campus}/reviews`).send({ rating: 5, comment: "Second review attempt here." })).status).toBe(409);
+    expect((await reviewer.post(`/api/projects/${leafId()}/reviews`).send({ rating: 9, comment: "x" })).status).toBe(422);
+  });
+
+  test("students cannot write reviews -> 403", async () => {
+    const student = await loginAs("zainab@example.edu", "student");
+    expect((await student.post(`/api/projects/${leafId()}/reviews`).send({ rating: 5, comment: "Rating my friend's project." })).status).toBe(403);
+  });
+
+  test("review queue lists only projects the reviewer has not reviewed", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const res = await reviewer.get("/api/reviews/queue");
+    expect(res.status).toBe(200);
+    expect(res.body.reviewedCount).toBe(3);
+    expect(res.body.data).toHaveLength(5);
+  });
+
+  test("only the author or an admin can delete a review", async () => {
+    const recruiter = await loginAs("recruiter@example.edu", "reviewer");
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const campus = seeded.byTitle.get("CampusEats").toString();
+    const { body } = await request(app).get(`/api/projects/${campus}`);
+    const sanaReview = body.data.reviews.find((r) => r.reviewer.name === "Sana Mir");
+    expect((await recruiter.delete(`/api/reviews/${sanaReview.id}`)).status).toBe(403);
+    expect((await reviewer.delete(`/api/reviews/${sanaReview.id}`)).status).toBe(204);
+    const after = await request(app).get(`/api/projects/${campus}`);
+    expect(after.body.data).toMatchObject({ ratingAvg: 4, ratingCount: 1 });
+  });
+});

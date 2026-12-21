@@ -1,0 +1,15 @@
+{
+  "name": "student-project-showcase",
+  "version": "3.0.0",
+  "private": true,
+  "description": "CS344 Assignment 3 – React client + Express/MongoDB API, deployed as one Node service",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm install --prefix client --include=dev && npm run build --prefix client && npm install --prefix server --omit=dev",
+    "start": "npm start --prefix server",
+    "seed": "npm run seed --prefix server -- --reset",
+    "test": "npm test --prefix server"
+  }
+}
