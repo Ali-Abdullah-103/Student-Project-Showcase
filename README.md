@@ -2,6 +2,8 @@
 
 - **Course:** CS344 Web Engineering
 - **Idea:** #31 Student Project Showcase, extended from Assignment 3 (by Ali Abdullah Abbasi)
+- **Live website:** https://student-project-showcase-cs344.netlify.app
+- **Repository:** https://github.com/Ali-Abdullah-103/Student-Project-Showcase (branch `group-project`)
 - **Branches:** `main` = A1 · `assignment-2` = A2 · `assignment-3` = A3 · **`group-project` = this project**
 
 ### Team
