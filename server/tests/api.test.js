@@ -539,3 +539,74 @@ describe("Team membership and contribution evidence (group project)", () => {
     expect(queue.body.data.map((p) => p.title)).not.toContain("CampusEats");
   });
 });
+
+describe("Public profiles (group project)", () => {
+  test("search lists only public profiles, never emails, with published project counts", async () => {
+    const res = await request(app).get("/api/profiles");
+    expect(res.status).toBe(200);
+    const names = res.body.data.map((p) => p.name);
+    expect(names).toEqual(expect.arrayContaining(["Hamza Tariq", "Sana Iqbal", "Sana Mir"]));
+    expect(names).not.toContain("Areeba Hassan"); // private profile
+    expect(names).not.toContain("Imran Haider"); // admins are not listed
+    expect(JSON.stringify(res.body)).not.toMatch(/@example\.edu/);
+    const hamza = res.body.data.find((p) => p.name === "Hamza Tariq");
+    expect(hamza.projects).toBe(1); // CampusEats; the pending laundry project is not counted
+    const sana = res.body.data.find((p) => p.name === "Sana Iqbal");
+    expect(sana.projects).toBe(1); // confirmed member of CampusEats
+  });
+
+  test("search by keyword and skill filter", async () => {
+    const q = await request(app).get("/api/profiles").query({ q: "accessibility" });
+    expect(q.body.data.map((p) => p.name)).toEqual(["Sana Iqbal"]);
+    const skill = await request(app).get("/api/profiles").query({ skill: "react" });
+    expect(skill.body.data.map((p) => p.name).sort()).toEqual(["Hamza Tariq", "Rida Fatima", "Sana Iqbal"]);
+    const reviewers = await request(app).get("/api/profiles").query({ role: "reviewer" });
+    expect(reviewers.body.data.map((p) => p.name)).toEqual(["Sana Mir"]);
+    expect((await request(app).get("/api/profiles").query({ q: ".*" })).body.data).toHaveLength(0);
+  });
+
+  test("a profile page shows published projects with the person's own contribution", async () => {
+    const sana = await User.findOne({ email: "sana@example.edu" });
+    const res = await request(app).get(`/api/profiles/${sana._id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).not.toHaveProperty("email");
+    expect(res.body.data.projects).toEqual([
+      expect.objectContaining({ title: "CampusEats", isOwner: false, role: "Frontend", contribution: expect.stringMatching(/checkout/) })
+    ]);
+    // the project page links confirmed members with public profiles
+    const project = await request(app).get(`/api/projects/${seeded.byTitle.get("CampusEats")}`);
+    expect(project.body.data.members.find((m) => m.name === "Sana Iqbal")).toMatchObject({ userId: String(sana._id), profilePublic: true });
+  });
+
+  test("private profiles are 404 to others but visible to their owner", async () => {
+    const areeba = await User.findOne({ email: "areeba@example.edu" });
+    expect((await request(app).get(`/api/profiles/${areeba._id}`)).status).toBe(404);
+    const own = await loginAs("areeba@example.edu", "student");
+    const res = await own.get(`/api/profiles/${areeba._id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ isMe: true, profilePublic: false });
+  });
+
+  test("users edit their own profile; unsafe links and missing headline are rejected (422)", async () => {
+    const agent = await loginAs("areeba@example.edu", "student");
+    const bad = await agent.put("/api/profiles/me").send({
+      profilePublic: true, headline: "", links: { github: "javascript:alert(1)", website: "ftp://x.example" }, skills: "a,b,c,d,e,f,g,h,i,j,k"
+    });
+    expect(bad.status).toBe(422);
+    expect(Object.keys(bad.body.errors)).toEqual(expect.arrayContaining(["headline", "github", "website", "skills"]));
+    const ok = await agent.put("/api/profiles/me").send({
+      profilePublic: true, headline: "NLP for Urdu", bio: "Sentiment analysis.", skills: ["Python", "NLP"], links: { github: "https://github.com/areeba-demo" }
+    });
+    expect(ok.status).toBe(200);
+    expect(ok.body.data).toMatchObject({ profilePublic: true, skills: ["Python", "NLP"] });
+    expect((await request(app).get("/api/profiles").query({ q: "urdu" })).body.data.map((p) => p.name)).toEqual(["Areeba Hassan"]);
+    expect((await request(app).put("/api/profiles/me").send({ headline: "x" })).status).toBe(401);
+  });
+
+  test("new accounts start with a private profile", async () => {
+    const agent = request.agent(app);
+    const reg = await agent.post("/api/auth/register").send({ name: "Fresh Student", email: "fresh@example.edu", password: "abc12345" });
+    expect(reg.body.user.profilePublic).toBe(false);
+    expect((await request(app).get(`/api/profiles/${reg.body.user.id}`)).status).toBe(404);
+  });
+});

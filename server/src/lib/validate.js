@@ -1,7 +1,7 @@
 // Server-side validation (ported from Assignment 2's validate_project()).
 // Every function returns { clean, errors } where errors maps field -> message.
 const {
-  CATEGORIES, SEMESTERS, ROLES, TEAM_MIN, TEAM_MAX, TAGS_MAX,
+  CATEGORIES, SEMESTERS, ROLES, TEAM_MIN, TEAM_MAX, TAGS_MAX, SKILLS_MAX,
   STATUS_TRANSITIONS, STATUS_NEEDS_REASON, REPORT_REASONS
 } = require("./constants");
 
@@ -155,6 +155,32 @@ function validateRole(body) {
   return ROLES.includes(role) ? { clean: { role }, errors: {} } : { clean: {}, errors: { role: `Role must be one of: ${ROLES.join(", ")}.` } };
 }
 
+/** Public profile fields. Links must be http(s); the GitHub link must point at github.com. */
+function validateProfile(body) {
+  const b = body && typeof body === "object" ? body : {};
+  const errors = {};
+  const headline = str(b.headline).replace(/\s+/g, " ");
+  if (headline.length > 80) errors.headline = "Headline must be 80 characters or fewer.";
+  const bio = str(b.bio);
+  if (bio.length > 500) errors.bio = "Bio must be 500 characters or fewer.";
+  const skills = [...new Map(splitList(b.skills).map((s) => [s.toLowerCase(), s])).values()];
+  if (skills.length > SKILLS_MAX) errors.skills = `List at most ${SKILLS_MAX} skills.`;
+  else if (skills.some((s) => s.length > 25)) errors.skills = "Each skill must be 25 characters or fewer.";
+  const l = b.links && typeof b.links === "object" ? b.links : {};
+  const links = { github: str(l.github), linkedin: str(l.linkedin), website: str(l.website) };
+  if (links.github && (!/^https:\/\/github\.com\/[A-Za-z0-9-]+\/?$/.test(links.github) || links.github.length > 200)) {
+    errors.github = "Use your GitHub profile link, e.g. https://github.com/username";
+  }
+  if (links.linkedin && (!isHttpUrl(links.linkedin) || !/linkedin\.com\//i.test(links.linkedin) || links.linkedin.length > 200)) {
+    errors.linkedin = "Use a full LinkedIn link, e.g. https://www.linkedin.com/in/name";
+  }
+  if (links.website && (!isHttpUrl(links.website) || links.website.length > 200)) errors.website = "Enter a full http(s) URL.";
+  if (b.profilePublic !== undefined && typeof b.profilePublic !== "boolean") errors.profilePublic = "profilePublic must be true or false.";
+  const profilePublic = b.profilePublic === true;
+  if (profilePublic && headline.length < 3) errors.headline = "Add a short headline before making your profile public.";
+  return { clean: { headline, bio, skills, links, profilePublic }, errors };
+}
+
 /** Moderator decision: { status, note }. `current` is the project's status now. */
 function validateStatusChange(body, current) {
   const b = body && typeof body === "object" ? body : {};
@@ -205,6 +231,7 @@ module.exports = {
   validateRegister,
   validateReview,
   validateRole,
+  validateProfile,
   validateMembers,
   validateContribution,
   validateStatusChange,

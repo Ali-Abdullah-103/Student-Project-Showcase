@@ -84,6 +84,23 @@ function membersFor(title, names, users, ownerEmail) {
   });
 }
 
+// Group project: public profiles (opt-in). Areeba and Kamran keep theirs private to show the default.
+const gh = (u) => `https://github.com/${u}`;
+const PROFILES = {
+  "hamza@example.edu": { headline: "Full-stack student developer", bio: "Final-year CS student. I like turning campus annoyances into small web apps.", skills: ["Node.js", "Express", "MongoDB", "React"], links: { github: gh("hamza-demo") } },
+  "sana@example.edu": { headline: "Frontend and accessibility", bio: "I build interfaces that work with a keyboard and a screen reader first.", skills: ["React", "CSS", "Accessibility", "Figma"], links: { github: gh("sana-demo"), website: "https://sana.example.app" } },
+  "usman@example.edu": { headline: "Machine learning for agriculture", bio: "Working on computer vision for crop disease detection.", skills: ["Python", "TensorFlow", "Computer Vision"], links: { github: gh("usman-demo") } },
+  "zainab@example.edu": { headline: "Mobile developer (Android)", bio: "Kotlin, offline-first apps and maps.", skills: ["Kotlin", "Android", "Firebase"] },
+  "ahmed@example.edu": { headline: "Game developer", bio: "Pixel art, level editors and a lot of collision bugs.", skills: ["JavaScript", "Canvas", "Game Design"], links: { github: gh("ahmed-demo") } },
+  "bilal@example.edu": { headline: "IoT and embedded systems", bio: "Sensors, microcontrollers and dashboards.", skills: ["Arduino", "C++", "MQTT"] },
+  "maryam@example.edu": { headline: "Data visualisation", bio: "Charts that explain load-shedding schedules to everyone.", skills: ["D3.js", "Python", "Data Visualization"] },
+  "rida@example.edu": { headline: "Product-minded web developer", bio: "Matching students with study partners.", skills: ["React", "Node.js", "UX Research"] },
+  "mahnoor@example.edu": { headline: "Mobile and ML", bio: "Building the LeafScan phone app.", skills: ["Flutter", "Python"] },
+  "reviewer@example.edu": { headline: "Faculty reviewer – Web Engineering", bio: "I review projects for usability, security and code quality.", skills: ["Web Engineering", "Security", "Usability"] },
+  "areeba@example.edu": { headline: "NLP for Urdu", skills: ["Python", "NLP"], public: false },
+  "recruiter@example.edu": { headline: "Industry recruiter", public: false }
+};
+
 // An open content report for the moderation queue demo.
 const REPORTS = [["recruiter@example.edu", "Shuttle Tracker", "Broken or unsafe links", "The demo link opens an unrelated page."]];
 
@@ -98,7 +115,8 @@ async function seedDatabase({ reset = true, log = console.log } = {}) {
 
   const users = new Map();
   const addUser = async ({ name, email, role }) => {
-    const u = new User({ name, email, role });
+    const { public: isPublic = true, ...profile } = PROFILES[email] || { public: false };
+    const u = new User({ name, email, role, ...profile, profilePublic: isPublic });
     await u.setPassword(DEMO_PASSWORDS[role]);
     await u.save();
     users.set(email, u);

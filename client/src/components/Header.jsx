@@ -53,6 +53,7 @@ export default function Header() {
             {canSubmit && <li><NavLink to="/submit" onClick={close}>Submit</NavLink></li>}
             {canReview && <li><NavLink to="/review-queue" onClick={close}>Review queue</NavLink></li>}
             {canModerate && <li><NavLink to="/moderation" onClick={close}>Moderation</NavLink></li>}
+            <li><NavLink to="/people" onClick={close}>People</NavLink></li>
             <li><NavLink to="/stats" onClick={close}>Stats</NavLink></li>
             <li>
               <NavLink to="/shortlist" onClick={close}>
@@ -69,9 +70,9 @@ export default function Header() {
             {user?.role === "admin" && <li><NavLink to="/admin/users" onClick={close}>Users</NavLink></li>}
             {user ? (
               <li className="nav-user">
-                <span className="user-pill" title={user.email}>
+                <Link to="/profile" className="user-pill" title={`${user.email} – edit my profile`} onClick={close}>
                   {user.name} <span className={`role-tag role-${user.role}`}>{user.role}</span>
-                </span>
+                </Link>
                 <button type="button" className="btn btn-ghost btn-small" onClick={handleLogout}>Log out</button>
               </li>
             ) : (
