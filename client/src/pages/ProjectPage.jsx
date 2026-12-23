@@ -14,7 +14,7 @@ import { StatusChip, StatusBanner, ModerationPanel, HistoryList, ReportForm } fr
 const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function LinkOrNote({ url, label }) {
-  return url ? <a href={url} target="_blank" rel="noopener noreferrer">{label} ↗</a> : <span className="muted">No {label.toLowerCase()} provided</span>;
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer nofollow">{label} ↗</a> : <span className="muted">No {label.toLowerCase()} provided</span>;
 }
 
 export default function ProjectPage() {

@@ -1,68 +1,65 @@
-# Student Project Showcase – Assignment 3 (React + Express + MongoDB)
+# Student Project Showcase – CS344 Group Project (React + Express + MongoDB)
 
 **Course:** CS344 Web Engineering
-**Student:** Ali Abdullah Abbasi (SE-15-B)
-**Assigned idea:** #31 Student Project Showcase
-**Live app:** https://student-project-showcase-8eih.onrender.com (free Render plan)
-**Branches:** `main` = Assignment 1 · `assignment-2` = Assignment 2 · `assignment-3` = Assignment 3 (tags `a1`, `a2`, `a3`)
+**Idea:** #31 Student Project Showcase, extended from Assignment 3 (by Ali Abdullah Abbasi)
+**Team:** _add the three members' names and roll numbers here_
+**Branches:** `main` = A1 · `assignment-2` = A2 · `assignment-3` = A3 · **`group-project` = this project**
 
-Students publish their semester projects. Visitors browse, search and shortlist them. In this stage, faculty reviewers and recruiters log in to rate projects and give feedback, and an admin moderates.
+Students publish their semester projects; visitors browse, search and shortlist them; faculty reviewers and recruiters rate and comment on them. The group project turns the Assignment 3 app into a moderated showcase with **real team membership, per-member contribution evidence, moderation and searchable public profiles**.
 
-![Browse page](docs/screenshots/browse.png)
+## Users and rules
 
-## Assigned rules (carried forward from A1 and A2)
-
-| Rule | Where it is enforced |
+| Role | Can do |
 |---|---|
-| A team has 1 to 4 members | `validateProject()` in the API + Mongoose array validator + React form |
-| A title appears only once per semester (case-insensitive) | Unique MongoDB index on `{ titleKey, semester }` → **409 Conflict** |
-| A project is **Featured** only with both a GitHub repo and a live demo URL | Computed by the API on every response (never stored) |
+| Visitor | Browse and search **published** projects and **public** profiles; shortlist (browser only) |
+| `student` | Submit projects (they start as *pending*); edit projects they own or are a **confirmed member** of; delete projects they own; accept/decline team invitations; write their own contribution statement; edit their profile; like; report |
+| `reviewer` | Rate (1–5) and comment on published projects they are not on the team of; review queue; like; report |
+| `moderator` | Approve / request changes / hide / restore projects; resolve or dismiss reports; delete reviews |
+| `admin` | Everything, including editing/deleting any project and changing user roles |
 
-## What's new in Assignment 3
+New accounts are always `student`; only an admin can grant other roles.
 
-- **React interface** (Vite) built from reusable components: `ProjectCard`, `FilterBar`, `ProjectForm`, `ReviewSection`, `Stars`, `BarList`, `StatusBox` (`Loading` / `ErrorState` / `EmptyState`) and `RequireRole`. A toast shows success and error messages.
-- **Express REST API** with consistent JSON responses and status codes (200, 201, 204, 400, 401, 403, 404, 409, 413, 422, 429, 500).
-- **MongoDB + Mongoose** schemas with validation, unique indexes and seed data.
-- **Authentication:** register and log in. Passwords are hashed with bcrypt (12 rounds). A signed JWT is kept in an **HttpOnly, SameSite=Strict** cookie, and logins are rate-limited.
-- **Roles and ownership:**
+Rules carried over from A1–A3: a team has **1–4 members**; a title appears **once per semester** (case-insensitive, 409); a project is **Featured** only with both a GitHub repo and a live demo (computed, never stored).
 
-  | Role | Can do |
-  |---|---|
-  | `student` | Submit projects; edit/delete **own** projects; like; shortlist |
-  | `reviewer` | Rate (1–5) and comment on other people's projects; review queue; like; shortlist |
-  | `admin` | Everything above, plus edit/delete **any** project or review, and change user roles |
+## What the group project adds
 
-  New accounts are always `student`. A `role` sent during registration is ignored; only an admin can grant other roles.
-- **New feature beyond A2 – reviewer feedback and ratings:** one review per reviewer per project; the average rating is recalculated whenever a review is added or deleted; a **Top rated** sort; and a **Review queue** that lists the projects a reviewer hasn't rated yet, least-reviewed first.
-- **Search, filter and summary:** keyword search plus filters for category, semester, tag, Featured and *My projects*; sort by newest, likes, rating or title. Filters are kept in the URL, so a view can be shared. A **Stats** page is built with MongoDB aggregation pipelines.
-- **Fixes to A2 weaknesses:** one like per account (toggle); names may contain non-English letters (e.g. "Zoë"); `javascript:` URLs are rejected; two duplicate submissions at the same time return 409 instead of 500.
+| Added feature (idea #31) | What it does | Main code |
+|---|---|---|
+| **Project submissions + moderation** | New student projects are `pending` and invisible to the public. Moderators move them through a fixed set of allowed transitions (`pending → approved/rejected`, `approved → hidden/rejected`, `rejected/hidden → approved`); requesting changes or hiding needs a reason for the team. Editing a rejected project resubmits it. | `lib/constants.js` (`STATUS_TRANSITIONS`), `routes/projects.js` (`PATCH /:id/status`), `routes/moderation.js`, `ModerationPage.jsx` |
+| **Content reports** | Logged-in users report a published project (one open report each). Moderators resolve (optionally hiding the project) or dismiss it. | `models/Report.js`, `routes/moderation.js`, `Moderation.jsx` |
+| **Audit history** | Every submission, edit, resubmission, moderation decision, join and contribution update is recorded with who/when, visible only to the team and moderators. | `Project.history`, `project.log()` |
+| **Team membership** | Members are entries with a name, role and status (`listed`, `invited`, `accepted`). Adding an email invites that account (or the future account registering with it). Confirmed members can edit the project and see it under *My projects*. | `lib/team.js`, `routes/projects.js` (`/team/respond`), `routes/invitations.js`, `TeamSection.jsx` |
+| **Contribution evidence** | Each member has a contribution statement and an evidence link (commits, PRs…). Once a member confirms, **only they** can change their own statement. | `PATCH /projects/:id/team/me`, `buildTeam()` |
+| **Searchable public profiles** | Opt-in profiles (private by default) with headline, bio, skills and links; search by keyword, skill and role; each profile lists the person's published projects and their own contributions. | `routes/profiles.js`, `PeoplePage.jsx`, `ProfilePage.jsx`, `MyProfilePage.jsx` |
+| Reviewer feedback (from A3) | Now limited to published projects and blocked for the project's own team members. | `routes/projects.js`, `routes/reviews.js` |
 
-## Screenshots
+## Course concepts in the app
 
-| Filter + Top rated | Mobile layout |
+| Concept | Where to see it |
 |---|---|
-| ![Filter](docs/screenshots/filter.png) | ![Mobile](docs/screenshots/mobile.png) |
-
-| Reviewer feedback | Review queue |
-|---|---|
-| ![Review](docs/screenshots/review.png) | ![Review queue](docs/screenshots/review-queue.png) |
-
-| Stats | Admin – users and roles |
-|---|---|
-| ![Stats](docs/screenshots/stats.png) | ![Admin users](docs/screenshots/admin-users.png) |
+| Client–server & REST | React (Vite) client calls the Express JSON API under `/api`; resources: projects, reviews, reports, invitations, profiles, users |
+| HTTP methods & status codes | GET/POST/PUT/PATCH/DELETE; 200, 201 (+`Location`), 204, 400, 401, 403, 404, 409 (duplicates, impossible status changes, closed reports), 413, 422, 429, 500 |
+| Async calls & UI states | `api.js` fetch wrapper, `useApi` (abort stale requests), loading / error / empty states, debounced search |
+| Authentication & roles | bcrypt passwords, JWT in an HttpOnly SameSite=Strict cookie, `requireRole`, role re-read from DB on every request |
+| Authorization & ownership | One place for the rules: `server/src/lib/access.js` (`canViewProject`, `canEditProject`, `canDeleteProject`, `isModerator`) |
+| Validation | Every input validated on the server (`lib/validate.js`) and Mongoose schemas; the React forms repeat the checks for instant feedback |
+| Data modelling | Embedded member sub-documents and history; references to users; unique and partial indexes; aggregation pipelines for stats, profile counts and moderation counts |
+| Search | Escaped regular-expression search over projects (title, summary, course, tags, member names) and profiles (name, headline, bio, skills) |
+| Safe output & privacy | React escapes text; only http(s) links; member/invite emails only sent to people who can edit the team; profiles never contain email; private profiles and unpublished projects return 404 |
+| Accessibility | Labels, `aria-invalid`/`aria-describedby` errors, live regions, skip link, keyboard-usable controls, visible focus, reduced-motion support |
 
 ## Run locally
 
 Requirements: **Node.js 20+**. MongoDB is only needed for Option B.
 
 ```bash
-git clone -b assignment-3 https://github.com/Ali-Abdullah-103/Student-Project-Showcase.git
+git clone -b group-project https://github.com/Ali-Abdullah-103/Student-Project-Showcase.git
 cd Student-Project-Showcase
 ```
 
-### Option A – quick demo (no MongoDB install needed)
+### Option A – quick demo (no MongoDB install)
 
-Terminal 1 – API on http://localhost:4000, with a temporary in-memory MongoDB and demo data:
+Terminal 1 – API on http://localhost:4000 with a temporary in-memory MongoDB and demo data:
 ```bash
 cd server
 npm install
@@ -76,28 +73,31 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173**. The data resets whenever the API stops.
+Open **http://localhost:5173**. Data resets whenever the API stops.
 
-### Option B – persistent MongoDB (local server or Atlas)
+### Option B – persistent MongoDB (local or Atlas)
 
 ```bash
 cd server
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 # edit .env: set MONGODB_URI and a long random JWT_SECRET
 npm install
-npm run seed -- --reset     # loads demo users, 8 projects and 5 reviews
+npm run seed -- --reset     # demo users, 10 projects (2 awaiting moderation), reviews, a report
 npm run dev                 # API on :4000
 ```
 
-Then start the client as in Option A (Terminal 2).
+Then start the client as in Option A.
 
-### Demo accounts (seed data – work locally and on the live app)
+### Demo accounts (seed data only – fictional)
 
 | Role | Email | Password |
 |---|---|---|
-| Student | hamza@example.edu (also usman@, zainab@, ahmed@, bilal@, maryam@, rida@, areeba@) | `Student#2026` |
+| Student | hamza@example.edu (also usman@, zainab@, ahmed@, bilal@, maryam@, rida@, areeba@, sana@, mahnoor@) | `Student#2026` |
 | Reviewer | reviewer@example.edu, recruiter@example.edu | `Review#2026` |
+| Moderator | moderator@example.edu | `Moderate#2026` |
 | Admin | admin@example.edu | `Admin#2026` |
+
+Things to try: log in as **moderator** → *Moderation* (approve *Hostel Laundry Booker*, resolve the report on *Shuttle Tracker*); as **bilal** → *Invitations* (accept or decline); as **sana** → *CampusEats* → *Edit my contribution*; as **zainab** → edit the rejected *Quiz Blitz* to resubmit it; anyone → *People*.
 
 ### Tests
 
@@ -106,95 +106,96 @@ cd server
 npm test
 ```
 
-29 Jest + Supertest tests run against a temporary in-memory MongoDB. They cover:
-- **Normal operations:** register and log in; list and filter projects; create, update and delete; likes; stats; reviews.
-- **Unauthorized and invalid operations:** 401 for anonymous users; 403 for editing another student's project, reviewers submitting projects, students reviewing, non-admins changing roles and a foreign `Origin`; 409 for duplicates; 422 for validation errors; 400 for malformed JSON or ids; 404 for unknown ids; and injection attempts.
+53 Jest + Supertest tests run against a temporary in-memory MongoDB:
+- **A3 behaviour:** register/login, project CRUD, filters, likes, stats, reviews, validation, injection attempts, 401/403/404/409/422 cases.
+- **Moderation:** pending projects hidden from the public and other students; approve/reject with audit entries; reason required (422); impossible transitions (409); only moderators can moderate or list unpublished projects; resubmission after rejection; no likes/reviews on unpublished projects.
+- **Reports:** one open report per user (409), own project (403), queue contents, resolving hides the project, closed reports cannot be closed again.
+- **Teams:** owner auto-confirmed, invitations (existing and future accounts), accept/decline, confirmed members can edit but not delete, contribution statements protected from other editors, emails never public, team members cannot review their own project.
+- **Profiles:** only public profiles listed, no emails, keyword/skill/role search, private profiles 404 except to the owner, unsafe links rejected, new accounts private by default.
 
 ## Deployment
 
-**Live:** https://student-project-showcase-8eih.onrender.com · health check: https://student-project-showcase-8eih.onrender.com/api/health
-
-The app deploys to **Render** as one Node web service, with the database on **MongoDB Atlas** (both free). Express serves both the API (`/api`) and the built React app, so the login cookie works without CORS. `render.yaml` holds the settings: build with `npm run build`, start with `npm start`, health check at `/api/health`. `JWT_SECRET` is generated by Render and `MONGODB_URI` is entered in the Render dashboard, so neither is committed. On the free plan the first request after a period of inactivity can take about 30–50 seconds.
+`render.yaml` deploys one Node web service on Render (branch `group-project`) with MongoDB Atlas: Express serves the API (`/api`) and the built React app from the same origin, so the cookie works without CORS. Build: `npm run build`; start: `npm start`; health check: `/api/health`. `JWT_SECRET` is generated by Render and `MONGODB_URI` is entered in the dashboard, so neither is committed. After deploying, seed once with `npm run seed` against the Atlas URI.
 
 ## REST API
 
-Base URL: `/api`. JSON in and out. Errors use the shape `{ "message": "...", "errors": { "field": "..." } }`.
+Base URL `/api`. JSON in and out. Errors: `{ "message": "...", "errors": { "field": "..." } }`.
 
 | Method & path | Who | Success | Main errors |
 |---|---|---|---|
-| `POST /auth/register` | anyone | 201 + cookie | 409 email taken, 422 |
-| `POST /auth/login` | anyone | 200 + cookie | 401, 422, 429 |
-| `POST /auth/logout` | anyone | 204 | – |
-| `GET /auth/me` | logged in | 200 | 401 |
+| `POST /auth/register` · `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | anyone / logged in | 201 / 200 / 204 / 200 | 401, 409, 422, 429 |
 | `GET /meta` | anyone | 200 | – |
-| `GET /projects?q&category&semester&tag&featured&mine&sort` | anyone (`mine` needs login) | 200 | 401 |
-| `GET /projects/:id` (includes reviews) | anyone | 200 | 400, 404 |
+| `GET /projects?q&category&semester&tag&featured&mine&status&sort` | anyone (`mine` needs login, `status` needs moderator) | 200 | 400, 401, 403 |
+| `GET /projects/:id` (reviews; history for team/moderators) | anyone who may see it | 200 | 400, 404 |
 | `POST /projects` | student, admin | 201 | 401, 403, 409, 422 |
-| `PUT /projects/:id` | owner, admin | 200 | 401, 403, 404, 409, 422 |
+| `PUT /projects/:id` | owner, confirmed member, admin | 200 | 401, 403, 404, 409, 422 |
 | `DELETE /projects/:id` | owner, admin | 204 | 401, 403, 404 |
-| `POST /projects/:id/like` (toggle) | logged in | 200 | 401, 404 |
-| `GET /projects/:id/reviews` | anyone | 200 | 404 |
-| `POST /projects/:id/reviews` | reviewer, admin (not own project) | 201 | 401, 403, 409, 422 |
-| `DELETE /reviews/:id` | review author, admin | 204 | 401, 403, 404 |
+| `PATCH /projects/:id/status` `{status, note}` | moderator, admin | 200 | 401, 403, 404, 409, 422 |
+| `POST /projects/:id/team/respond` `{accept}` | invited account | 200 | 401, 404, 409, 422 |
+| `PATCH /projects/:id/team/me` `{role, contribution, evidence}` | confirmed member | 200 | 401, 403, 404, 422 |
+| `POST /projects/:id/like` (toggle) | logged in | 200 | 401, 404, 409 |
+| `GET /projects/:id/reviews` · `POST /projects/:id/reviews` | anyone · reviewer, admin (not own team) | 200 · 201 | 403, 404, 409, 422 |
+| `POST /projects/:id/reports` `{reason, details}` | logged in (not own team) | 201 | 401, 403, 404, 409, 422 |
+| `DELETE /reviews/:id` | author, moderator, admin | 204 | 401, 403, 404 |
 | `GET /reviews/queue` | reviewer, admin | 200 | 401, 403 |
-| `GET /stats` | anyone | 200 | – |
-| `GET /users` | admin | 200 | 401, 403 |
-| `PATCH /users/:id/role` | admin | 200 | 401, 403, 404, 409, 422 |
+| `GET /moderation/queue` · `GET /moderation/reports?status` | moderator, admin | 200 | 400, 401, 403 |
+| `PATCH /moderation/reports/:id` `{status, resolution, hideProject}` | moderator, admin | 200 | 401, 403, 404, 409, 422 |
+| `GET /invitations` | logged in | 200 | 401 |
+| `GET /profiles?q&skill&role` · `GET /profiles/:id` | anyone (public profiles) | 200 | 400, 404 |
+| `GET /profiles/me` · `PUT /profiles/me` | logged in | 200 | 401, 422 |
+| `GET /stats` | anyone (published projects only) | 200 | – |
+| `GET /users` · `PATCH /users/:id/role` | admin | 200 | 401, 403, 404, 409, 422 |
 
-## Data model: PHP/SQLite (A2) → MongoDB (A3)
+## Data model (MongoDB)
 
-| A2 (SQLite) | A3 (MongoDB) | Notes |
+| Collection | Key fields | Constraints |
 |---|---|---|
-| `projects` table | `projects` collection | Same fields; `id INTEGER` → `_id ObjectId`; `added` → `createdAt`/`updatedAt` |
-| `project_members` table | `projects.members: [String]` | Embedded array; order replaces `position` |
-| `project_tags` table | `projects.tags: [String]` | Embedded array + multikey index |
-| `UNIQUE (title_key, semester)` | unique index `{ titleKey: 1, semester: 1 }` | Same rule, returns 409 |
-| `CHECK` constraints | Mongoose validators | Plus `validateProject()` before saving |
-| `owner_key` (session token) | `projects.owner: ObjectId → users` | Ownership belongs to a real account |
-| `likes INTEGER` | `likes` + `likedBy: [ObjectId]` | One like per account; `likedBy` is never sent to clients |
-| – | `users` collection | `name`, unique `email`, bcrypt `passwordHash`, `role` |
-| – | `reviews` collection | `project`, `reviewer`, `rating 1–5`, `comment`; unique `{ project, reviewer }` |
-| – | `projects.ratingAvg`, `ratingCount` | Stored on the project; recalculated when reviews change |
-| PHP session + CSRF token | JWT in HttpOnly SameSite=Strict cookie + `Origin` check | See security notes |
+| `users` | `name`, `email`, `passwordHash`, `role`, `profilePublic`, `headline`, `bio`, `skills[]`, `links{github,linkedin,website}` | unique `email`; `passwordHash` never selected by default |
+| `projects` | A3 fields + `status`, `moderationNote`, `members[{name, user, inviteEmail, status, role, contribution, evidence}]`, `history[{action, from, to, note, by, at}]`, `owner`, `likes`, `likedBy` (hidden), `ratingAvg`, `ratingCount` | unique `{titleKey, semester}`; 1–4 members; indexes on `status`, `members.user`, `tags` |
+| `reviews` | `project`, `reviewer`, `rating 1–5`, `comment` | unique `{project, reviewer}` |
+| `reports` | `project`, `reporter`, `reason`, `details`, `status`, `resolution`, `resolvedBy`, `resolvedAt` | partial unique `{project, reporter}` while `status = open` |
 
-## Security notes
+## Security and privacy notes
 
-- **Passwords** are hashed with bcrypt and never returned. Login errors are the same for an unknown email and a wrong password.
-- **Secrets** (`JWT_SECRET`, `MONGODB_URI`) come from environment variables. `.env` is git-ignored and only `.env.example` is committed. In production the server refuses to start without a secret.
-- **Authorization:** every protected route checks the role (`requireRole`) and ownership (`canModify`) on the server; the React route guards are only for convenience. The role is re-read from the database on each request, so a role change applies immediately.
-- **CSRF:** the cookie is `SameSite=Strict`, and state-changing requests from a foreign `Origin` are rejected with 403.
-- **Injection:** inputs must be strings, so objects such as `{ "$ne": "" }` are rejected. Search text is escaped before it is used in a regular expression, and Mongoose casts queries to the schema types.
-- **XSS:** React escapes all user text. Only `http(s)` links are accepted, and Helmet sets CSP and other security headers.
-- **Limits:** request bodies are capped at 20 KB, logins and registrations are rate-limited, and result lists are capped at 200. Unexpected errors are logged on the server, and the client only gets a generic 500 message.
-- **Browser storage:** only the shortlist of project ids is kept in `localStorage`. The login token cannot be read from JavaScript.
+- **Passwords** hashed with bcrypt and never returned; the same login error for unknown email and wrong password; login/register rate-limited.
+- **Secrets** only from environment variables (`.env` is git-ignored; `.env.example` is committed). Production refuses to start without `JWT_SECRET`.
+- **Authorization** is enforced on the server for every request; the React route guards and buttons are only hints. Unpublished projects and private profiles return **404** (not 403) so their existence is not revealed.
+- **Privacy by default:** profiles start private; emails of members and invitations are only sent to people who can edit that team; the audit history and moderator notes are only shown to the team and moderators.
+- **CSRF:** SameSite=Strict cookie plus an `Origin` check on state-changing requests.
+- **Injection / XSS:** inputs must be strings (objects like `{ "$ne": "" }` are rejected); search text is regex-escaped; React escapes output; only `http(s)` links are accepted and external links use `rel="noopener noreferrer nofollow"`; Helmet sets CSP and other headers.
+- **Limits:** 20 KB request bodies, list results capped (200 projects, 100 profiles), history capped at 50 entries per project.
 
 ## Project structure
 
 ```
 server/
-  src/app.js              Express app: middleware, routes, error handler
-  src/server.js           connects to MongoDB and starts listening
-  src/config.js           environment configuration
-  src/models/             User, Project, Review (Mongoose schemas)
-  src/routes/             auth, projects, reviews, stats, users
-  src/middleware/         auth (JWT, roles, ownership, origin check), errors
-  src/lib/                validation, constants, JSON serialisers
-  scripts/                seed.js, seed-data.js, seed-projects.json, dev-memory.js
-  tests/api.test.js       Jest + Supertest
+  src/app.js, server.js, config.js
+  src/models/           User (with profile), Project (members, status, history), Review, Report
+  src/routes/           auth, projects, reviews, moderation, invitations, profiles, stats, users
+  src/lib/              access (who may do what), team (invitations/merging), validate, serialize, constants
+  src/middleware/       auth (JWT, roles, origin check), errors
+  scripts/              seed.js, seed-data.js, seed-projects.json, dev-memory.js
+  tests/api.test.js     53 Jest + Supertest tests
 client/
-  src/main.jsx, App.jsx   router and providers
-  src/api.js              fetch wrapper (credentials, JSON, ApiError)
-  src/context/            Auth, Toast, Shortlist
-  src/hooks/              useApi, useMeta, useShortlist
-  src/components/         reusable UI components
-  src/pages/              Browse, Project, Submit, Edit, Stats, Shortlist, Login/Register, ReviewQueue, AdminUsers
-  src/styles.css          A1/A2 visual identity + A3 additions (breakpoints 600 / 960 / 1100 px)
-docs/screenshots/         README screenshots
-render.yaml               Render deployment settings
+  src/components/       ProjectCard, ProjectForm (team editor), TeamSection, Moderation, ReviewSection, …
+  src/pages/            Browse, Project, Submit, Edit, Moderation, Invitations, People, Profile, MyProfile, Stats, Shortlist, ReviewQueue, AdminUsers, Login/Register
+docs/screenshots/       screenshots (from Assignment 3 – to be updated for the group project)
+render.yaml             Render deployment settings
 ```
 
-## Attribution
+## Team contributions
 
-- **Libraries:** React, React Router, Vite, Express, Mongoose, bcryptjs, jsonwebtoken, cookie-parser, helmet, express-rate-limit, Jest, Supertest and mongodb-memory-server (all MIT); dotenv (BSD-2).
-- No templates, images or fonts were copied. Icons are Unicode characters, and the visual design carries over from Assignments 1 and 2.
-- All sample records, names and links are fictional and use `example.edu` / `example.app` domains.
+_Fill in before submission: each member's role, the features/files they owned, and links to their commits, issues and PRs._
+
+| Member | Role | Owned work |
+|---|---|---|
+| | | |
+| | | |
+| | | |
+
+## Attribution and AI assistance
+
+- **Libraries:** React, React Router, Vite, Express, Mongoose, bcryptjs, jsonwebtoken, cookie-parser, helmet, express-rate-limit, Jest, Supertest and mongodb-memory-server (MIT); dotenv (BSD-2).
+- No templates, images or fonts were copied. Icons are Unicode characters.
+- All sample records, names and links are fictional and use `example.edu` / `example.app` / demo GitHub URLs.
+- **AI assistance:** parts of the group-project code and this README were drafted with an AI assistant (Claude) and then reviewed, tested and adjusted by the team. _Describe here how the team used and checked it._
