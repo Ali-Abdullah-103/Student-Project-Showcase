@@ -17,6 +17,7 @@ import ProfilePage from "./pages/ProfilePage.jsx";
 import MyProfilePage from "./pages/MyProfilePage.jsx";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
 import { EmptyState } from "./components/StatusBox.jsx";
+import LogoMark from "./components/Logo.jsx";
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -54,8 +55,9 @@ export default function App() {
         </Routes>
       </main>
       <footer className="site-footer">
-        <div className="container">
-          <p>Student Project Showcase · CS344 Web Engineering · Group Project (React + Express + MongoDB). Sample data is fictional.</p>
+        <div className="container footer-inner">
+          <span className="footer-brand"><LogoMark size={28} onDark /> Student Project Showcase</span>
+          <p>CS344 Web Engineering · Group Project (React + Express + MongoDB). Sample data is fictional.</p>
         </div>
       </footer>
     </>

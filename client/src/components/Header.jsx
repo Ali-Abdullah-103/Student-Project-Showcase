@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import LogoMark from "./Logo.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useShortlistContext } from "../context/ShortlistContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -38,8 +39,8 @@ export default function Header() {
     <header className="site-header">
       <div className="container header-inner">
         <Link to="/" className="brand" aria-label="Student Project Showcase home" onClick={close}>
-          <span className="brand-mark" aria-hidden="true">SP</span>
-          <span className="brand-text">Project Showcase</span>
+          <LogoMark size={40} />
+          <span className="brand-text">Student Project <span>Showcase</span></span>
         </Link>
         <button className="nav-toggle" aria-expanded={open} aria-controls="siteNav" onClick={() => setOpen(!open)}>
           <span className="sr-only">Toggle navigation</span>

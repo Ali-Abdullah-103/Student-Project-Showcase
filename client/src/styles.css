@@ -5,18 +5,21 @@
   --c-bg: #f7f8fb;
   --c-surface: #ffffff;
   --c-alt: #eef1f7;
-  --c-text: #1d2433;
+  --c-text: #1b2150;
   --c-muted: #5b6475;
-  --c-primary: #2f4bd8;
-  --c-primary-dark: #2238a8;
-  --c-accent: #f2a516;
+  --c-primary: #2459e0;
+  --c-primary-dark: #1a46b8;
+  --c-accent: #fbb81f;
   --c-ok: #1d7a46;
   --c-error: #b42318;
   --c-border: #d7dce6;
   --radius: 10px;
   --shadow: 0 1px 3px rgba(20, 30, 60, 0.08), 0 4px 14px rgba(20, 30, 60, 0.06);
   --space: 1rem;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Bodoni Moda", Georgia, "Times New Roman", serif;
+  --c-navy: #1b2150;
+  --c-coral: #ff5d50;
 }
 
 *,
@@ -466,3 +469,38 @@ main:focus { outline: none; }
 }
 /* pages that use .container and .section on the same element keep their side padding */
 .container.section { padding-left: var(--space); padding-right: var(--space); }
+
+/* ---- Brand: logo, Bodoni Moda headings + Inter text, logo colours ---- */
+h1, h2, .h2 { font-family: var(--font-display); font-weight: 700; letter-spacing: -0.01em; color: var(--c-navy); }
+h3, .h3 { font-family: var(--font); font-weight: 700; }
+.hero h1 { color: #fff; }
+.brand { gap: 0.6rem; }
+.brand-text { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; line-height: 1.05; color: var(--c-navy); }
+.logo-mark { display: block; flex: none; }
+.hero { background: linear-gradient(135deg, #1b2150 0%, #2459e0 100%); }
+.site-footer { background: var(--c-navy); }
+.footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1.5rem; }
+.footer-brand { display: inline-flex; align-items: center; gap: 0.5rem; font-family: var(--font-display); font-weight: 700; font-size: 1rem; color: #fff; }
+.project-card.is-featured article { border-top-color: var(--c-accent); }
+.team-member, .profile-projects li { border-left-color: var(--c-primary); }
+@media (max-width: 420px) { .brand-text span { display: block; } }
+
+/* ---- Navbar: one tidy row on wide screens, hamburger menu below 1200px ---- */
+.site-header .container { max-width: 1320px; }
+.brand-text { white-space: nowrap; }
+.site-nav a { white-space: nowrap; }
+.nav-user { flex-wrap: nowrap; white-space: nowrap; }
+@media (max-width: 420px) { .brand-text span { display: inline; } .brand-text { font-size: 1rem; } }
+
+@media (min-width: 960px) and (max-width: 1199px) {
+  .nav-toggle { display: flex; }
+  .header-inner { flex-wrap: wrap; }
+  .site-nav { display: none; width: 100%; }
+  .site-nav.open { display: block; }
+  .site-nav ul { display: block; padding: 0 0 0.75rem; }
+}
+@media (min-width: 1200px) {
+  .site-nav ul { gap: 1.25rem; }
+  .site-nav a { font-size: 0.95rem; padding: 0.5rem 0; }
+  .nav-user { padding: 0 0 0 0.5rem; border-left: 1px solid var(--c-border); margin-left: 0.25rem; }
+}
