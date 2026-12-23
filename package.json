@@ -2,7 +2,7 @@
   "name": "student-project-showcase",
   "version": "4.0.0",
   "private": true,
-  "description": "CS344 Group Project – Student Project Showcase (React + Express + MongoDB), deployed as one Node service",
+  "description": "CS344 Group Project – Student Project Showcase (React + Express + MongoDB), API on alwaysdata, React app on Netlify",
   "engines": {
     "node": ">=20"
   },

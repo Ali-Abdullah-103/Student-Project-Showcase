@@ -4,6 +4,7 @@ const fs = require("fs");
 const express = require("express");
 const helmet = require("helmet");
 const cookieParser = require("cookie-parser");
+const config = require("./config");
 const { loadUser, checkOrigin } = require("./middleware/auth");
 const { notFound, errorHandler } = require("./middleware/errors");
 const { CATEGORIES, SEMESTERS, ROLES, PROJECT_STATUSES, REPORT_REASONS } = require("./lib/constants");
@@ -11,10 +12,10 @@ const { CATEGORIES, SEMESTERS, ROLES, PROJECT_STATUSES, REPORT_REASONS } = requi
 function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
+  app.set("trust proxy", config.trustProxy);
 
   // Security headers incl. a strict Content-Security-Policy. upgrade-insecure-requests is turned
-  // off so the production build also works on http://localhost; hosts like Render add HTTPS.
+  // off so the production build also works on http://localhost; the hosts add HTTPS.
   app.use(helmet({ contentSecurityPolicy: { directives: { upgradeInsecureRequests: null } } }));
   app.use(express.json({ limit: "20kb" }));
   app.use(cookieParser());
