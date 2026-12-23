@@ -1,10 +1,23 @@
 // Shapes database documents into the JSON the React client receives.
 // Internal fields (titleKey, likedBy, passwordHash, __v) are never sent.
 const { canModify } = require("../middleware/auth");
+const { idOf, isOwner, isModerator, canEditProject, canDeleteProject, canSeeModeration } = require("./access");
 
-function projectToClient(p, user) {
-  const ownerId = p.owner && p.owner._id ? p.owner._id : p.owner;
+const nameOf = (ref) => (ref && ref.name ? ref.name : null);
+
+function historyToClient(h) {
+  return { action: h.action, from: h.from, to: h.to, note: h.note, by: nameOf(h.by), at: h.at };
+}
+
+/**
+ * @param {object} p  Project document
+ * @param {object} user  current user or null
+ * @param {{ withHistory?: boolean }} opts  include the audit trail (detail view only)
+ */
+function projectToClient(p, user, { withHistory = false } = {}) {
+  const ownerId = idOf(p.owner);
   const likedBy = Array.isArray(p.likedBy) ? p.likedBy : [];
+  const moderation = canSeeModeration(user, p);
   return {
     id: p._id.toString(),
     title: p.title,
@@ -21,27 +34,50 @@ function projectToClient(p, user) {
     likes: p.likes,
     ratingAvg: p.ratingAvg,
     ratingCount: p.ratingCount,
-    owner: p.owner && p.owner.name ? { id: ownerId.toString(), name: p.owner.name } : { id: String(ownerId) },
+    status: p.status,
+    owner: nameOf(p.owner) ? { id: ownerId, name: p.owner.name } : { id: ownerId },
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
+    // moderation details only for the team and moderators
+    ...(moderation ? { moderationNote: p.moderationNote || "" } : {}),
+    ...(moderation && withHistory ? { history: (p.history || []).map(historyToClient).reverse() } : {}),
     // permission hints for the UI (the API still enforces them on every request)
-    mine: Boolean(user) && String(ownerId) === String(user._id),
-    canEdit: canModify(user, ownerId),
+    mine: isOwner(user, p),
+    canEdit: canEditProject(user, p),
+    canDelete: canDeleteProject(user, p),
+    canModerate: isModerator(user),
     likedByMe: Boolean(user) && likedBy.some((id) => String(id) === String(user._id))
   };
 }
 
 function reviewToClient(r, user) {
-  const reviewerId = r.reviewer && r.reviewer._id ? r.reviewer._id : r.reviewer;
+  const reviewerId = idOf(r.reviewer);
   return {
     id: r._id.toString(),
-    project: String(r.project && r.project._id ? r.project._id : r.project),
-    reviewer: r.reviewer && r.reviewer.name ? { id: reviewerId.toString(), name: r.reviewer.name } : { id: String(reviewerId) },
+    project: idOf(r.project),
+    reviewer: nameOf(r.reviewer) ? { id: reviewerId, name: r.reviewer.name } : { id: reviewerId },
     rating: r.rating,
     comment: r.comment,
     createdAt: r.createdAt,
-    canDelete: canModify(user, reviewerId)
+    canDelete: canModify(user, reviewerId) || isModerator(user)
   };
 }
 
-module.exports = { projectToClient, reviewToClient };
+function reportToClient(r) {
+  return {
+    id: r._id.toString(),
+    project: r.project && r.project.title
+      ? { id: idOf(r.project), title: r.project.title, status: r.project.status }
+      : { id: idOf(r.project) },
+    reporter: nameOf(r.reporter) ? { id: idOf(r.reporter), name: r.reporter.name } : { id: idOf(r.reporter) },
+    reason: r.reason,
+    details: r.details,
+    status: r.status,
+    resolution: r.resolution,
+    resolvedBy: nameOf(r.resolvedBy),
+    resolvedAt: r.resolvedAt,
+    createdAt: r.createdAt
+  };
+}
+
+module.exports = { projectToClient, reviewToClient, reportToClient, historyToClient };

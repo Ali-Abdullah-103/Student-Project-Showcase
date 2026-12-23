@@ -93,7 +93,8 @@ export default function BrowsePage() {
             <div className="hero-actions">
               <a href="#browse" className="btn btn-primary">Browse projects</a>
               {!user && <Link to="/register" className="btn btn-ghost">Create a student account</Link>}
-              {user && user.role !== "reviewer" && <Link to="/submit" className="btn btn-ghost">Submit your project</Link>}
+              {user && (user.role === "student" || user.role === "admin") && <Link to="/submit" className="btn btn-ghost">Submit your project</Link>}
+              {user && user.role === "moderator" && <Link to="/moderation" className="btn btn-ghost">Open moderation queue</Link>}
               {user && user.role === "reviewer" && <Link to="/review-queue" className="btn btn-ghost">Open review queue</Link>}
             </div>
           </div>
@@ -132,6 +133,7 @@ export default function BrowsePage() {
             <>
               <p className="result-count" aria-live="polite">
                 {projects.length === list.data.total ? `Showing all ${projects.length} projects` : `Showing ${projects.length} of ${list.data.total} projects`}
+                {filters.mine && " (including ones still waiting for moderation)"}
               </p>
               {projects.length === 0 ? (
                 <EmptyState

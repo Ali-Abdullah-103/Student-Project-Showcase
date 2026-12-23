@@ -115,9 +115,10 @@ export function RegisterPage() {
           <ul>
             <li><strong>Student</strong> – submit projects and manage your own.</li>
             <li><strong>Reviewer</strong> – faculty and recruiters; rate and comment on projects.</li>
-            <li><strong>Admin</strong> – moderates projects and reviews, and assigns roles.</li>
+            <li><strong>Moderator</strong> – approves new submissions and handles reports.</li>
+            <li><strong>Admin</strong> – manages everything, including user roles.</li>
           </ul>
-          <p className="help">New accounts start as students. An admin can make you a reviewer.</p>
+          <p className="help">New accounts start as students. An admin can make you a reviewer or moderator.</p>
         </aside>
       </div>
     </section>

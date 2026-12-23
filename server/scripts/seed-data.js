@@ -4,12 +4,14 @@ const mongoose = require("mongoose");
 const User = require("../src/models/User");
 const Project = require("../src/models/Project");
 const Review = require("../src/models/Review");
+const Report = require("../src/models/Report");
 const projects = require("./seed-projects.json");
 
-const DEMO_PASSWORDS = { admin: "Admin#2026", reviewer: "Review#2026", student: "Student#2026" };
+const DEMO_PASSWORDS = { admin: "Admin#2026", moderator: "Moderate#2026", reviewer: "Review#2026", student: "Student#2026" };
 
 const STAFF = [
   { name: "Imran Haider", email: "admin@example.edu", role: "admin" },
+  { name: "Nadia Qureshi", email: "moderator@example.edu", role: "moderator" },
   { name: "Sana Mir", email: "reviewer@example.edu", role: "reviewer" },
   { name: "Kamran Javed", email: "recruiter@example.edu", role: "reviewer" }
 ];
@@ -25,14 +27,34 @@ const REVIEWS = [
   ["reviewer@example.edu", "Shuttle Tracker", 3, "Useful idea; offline caching works. Arrival estimates need validation against real timings."]
 ];
 
+// Group project: two submissions still in the moderation workflow (not public).
+const UNPUBLISHED = [
+  {
+    title: "Hostel Laundry Booker", category: "Web App", semester: "Fall 2026", course: "CS344",
+    summary: "Book a washing machine slot in the hostel laundry room and get told when your cycle is done.",
+    tags: ["React", "Express", "MongoDB"], members: ["Hamza Tariq", "Bilal Ahmed"], email: "laundry@example.edu",
+    repo: "https://github.com/demo-student/laundry-booker", demo: "", status: "pending", owner: "hamza@example.edu"
+  },
+  {
+    title: "Quiz Blitz", category: "Game", semester: "Fall 2026", course: "SE312",
+    summary: "Multiplayer trivia game for revision sessions. Teachers upload question packs and students compete live.",
+    tags: ["Unity", "C#"], members: ["Zainab Noor"], email: "quizblitz@example.edu",
+    repo: "", demo: "", status: "rejected", owner: "zainab@example.edu",
+    note: "Please add a repository link and a longer description of what you built yourself."
+  }
+];
+
+// An open content report for the moderation queue demo.
+const REPORTS = [["recruiter@example.edu", "Shuttle Tracker", "Broken or unsafe links", "The demo link opens an unrelated page."]];
+
 async function seedDatabase({ reset = true, log = console.log } = {}) {
   if (reset) {
-    await Promise.all([User.deleteMany({}), Project.deleteMany({}), Review.deleteMany({})]);
+    await Promise.all([User.deleteMany({}), Project.deleteMany({}), Review.deleteMany({}), Report.deleteMany({})]);
   } else if (await Project.estimatedDocumentCount()) {
     log("Database already has data – run with --reset to reload.");
     return null;
   }
-  await Promise.all([User.init(), Project.init(), Review.init()]);
+  await Promise.all([User.init(), Project.init(), Review.init(), Report.init()]);
 
   const users = new Map();
   const addUser = async ({ name, email, role }) => {
@@ -53,12 +75,29 @@ async function seedDatabase({ reset = true, log = console.log } = {}) {
     const doc = new Project({
       title: p.title, category: p.category, semester: p.semester, course: p.course, summary: p.summary,
       tags: p.tags, members: p.members, email: p.email, repo: p.repo, demo: p.demo, likes: p.likes,
-      owner: users.get(emailFor(p.members[0]))._id
+      owner: users.get(emailFor(p.members[0]))._id, status: "approved"
     });
+    doc.log("submitted", doc.owner, { to: "pending" });
+    doc.log("approved", users.get("moderator@example.edu")._id, { from: "pending", to: "approved" });
     await doc.validate(); // same schema rules as the API
     const created = new Date(`${p.added}T09:00:00Z`);
+    doc.history.forEach((h, i) => { h.at = new Date(created.getTime() + i * 86400000); }); // approved a day later
     await Project.collection.insertOne({ ...doc.toObject({ virtuals: false }), createdAt: created, updatedAt: created });
     byTitle.set(p.title, doc._id);
+  }
+
+  const moderator = users.get("moderator@example.edu")._id;
+  for (const u of UNPUBLISHED) {
+    const { owner, note, ...fields } = u;
+    const doc = new Project({ ...fields, owner: users.get(owner)._id, moderationNote: note || "" });
+    doc.log("submitted", doc.owner, { to: "pending" });
+    if (u.status === "rejected") doc.log("rejected", moderator, { from: "pending", to: "rejected", note });
+    await doc.save();
+    byTitle.set(u.title, doc._id);
+  }
+
+  for (const [email, title, reason, details] of REPORTS) {
+    await Report.create({ project: byTitle.get(title), reporter: users.get(email)._id, reason, details });
   }
 
   for (const [email, title, rating, comment] of REVIEWS) {
@@ -66,7 +105,7 @@ async function seedDatabase({ reset = true, log = console.log } = {}) {
   }
   for (const id of new Set(REVIEWS.map(([, t]) => byTitle.get(t)))) await Review.refreshProjectRating(id);
 
-  log(`Seeded ${users.size} users, ${projects.length} projects and ${REVIEWS.length} reviews.`);
+  log(`Seeded ${users.size} users, ${projects.length + UNPUBLISHED.length} projects (${UNPUBLISHED.length} awaiting moderation), ${REVIEWS.length} reviews and ${REPORTS.length} report.`);
   return { users, byTitle };
 }
 

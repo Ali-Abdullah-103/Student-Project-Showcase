@@ -2,14 +2,46 @@
 const CATEGORIES = ["Web App", "Mobile App", "Machine Learning", "Game", "IoT / Embedded", "Data Visualization"];
 const SEMESTERS = ["Fall 2025", "Spring 2026", "Fall 2026"];
 
-// Roles (new in Assignment 3)
-//   student  – submits projects; edits/deletes only their own
-//   reviewer – faculty/recruiter; writes feedback and ratings on other people's projects
-//   admin    – moderates: edits/deletes any project or review, changes user roles
-const ROLES = ["student", "reviewer", "admin"];
+// Roles
+//   student   – submits projects; edits/deletes only their own (team members may edit too)
+//   reviewer  – faculty/recruiter; writes feedback and ratings on other people's projects
+//   moderator – (group project) approves/rejects submissions and handles content reports
+//   admin     – everything: edits/deletes any project or review, changes user roles, moderates
+const ROLES = ["student", "reviewer", "moderator", "admin"];
+const MODERATOR_ROLES = ["moderator", "admin"];
 
 const TEAM_MIN = 1;
 const TEAM_MAX = 4;
 const TAGS_MAX = 6;
 
-module.exports = { CATEGORIES, SEMESTERS, ROLES, TEAM_MIN, TEAM_MAX, TAGS_MAX };
+// Group project: moderation workflow. Only "approved" projects are public.
+const PROJECT_STATUSES = ["pending", "approved", "rejected", "hidden"];
+
+// Allowed moderator decisions: current status -> statuses a moderator may move it to.
+// (rejected -> pending happens when the team edits and resubmits, not by a moderator.)
+const STATUS_TRANSITIONS = {
+  pending: ["approved", "rejected"],
+  approved: ["hidden", "rejected"],
+  rejected: ["approved"],
+  hidden: ["approved"]
+};
+// Decisions that remove a project from public view must carry a reason for the team.
+const STATUS_NEEDS_REASON = ["rejected", "hidden"];
+
+const REPORT_REASONS = ["Spam or advertising", "Inappropriate content", "Plagiarism or wrong credit", "Broken or unsafe links", "Other"];
+const REPORT_STATUSES = ["open", "resolved", "dismissed"];
+
+module.exports = {
+  CATEGORIES,
+  SEMESTERS,
+  ROLES,
+  MODERATOR_ROLES,
+  TEAM_MIN,
+  TEAM_MAX,
+  TAGS_MAX,
+  PROJECT_STATUSES,
+  STATUS_TRANSITIONS,
+  STATUS_NEEDS_REASON,
+  REPORT_REASONS,
+  REPORT_STATUSES
+};

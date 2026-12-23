@@ -10,6 +10,7 @@ import StatsPage from "./pages/StatsPage.jsx";
 import ShortlistPage from "./pages/ShortlistPage.jsx";
 import ReviewQueuePage from "./pages/ReviewQueuePage.jsx";
 import AdminUsersPage from "./pages/AdminUsersPage.jsx";
+import ModerationPage from "./pages/ModerationPage.jsx";
 import { LoginPage, RegisterPage } from "./pages/AuthPages.jsx";
 import { EmptyState } from "./components/StatusBox.jsx";
 
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/projects/:id/edit" element={<RequireRole><EditPage /></RequireRole>} />
           <Route path="/submit" element={<RequireRole roles={["student", "admin"]}><SubmitPage /></RequireRole>} />
           <Route path="/review-queue" element={<RequireRole roles={["reviewer", "admin"]}><ReviewQueuePage /></RequireRole>} />
+          <Route path="/moderation" element={<RequireRole roles={["moderator", "admin"]}><ModerationPage /></RequireRole>} />
           <Route path="/admin/users" element={<RequireRole roles={["admin"]}><AdminUsersPage /></RequireRole>} />
           <Route path="/stats" element={<StatsPage />} />
           <Route path="/shortlist" element={<ShortlistPage />} />
@@ -45,7 +47,7 @@ export default function App() {
       </main>
       <footer className="site-footer">
         <div className="container">
-          <p>Student Project Showcase · CS344 Web Engineering · Assignment 3 (React + Express + MongoDB). Sample data is fictional.</p>
+          <p>Student Project Showcase · CS344 Web Engineering · Group Project (React + Express + MongoDB). Sample data is fictional.</p>
         </div>
       </footer>
     </>

@@ -298,3 +298,133 @@ describe("Reviews (new feature)", () => {
     expect(after.body.data).toMatchObject({ ratingAvg: 4, ratingCount: 1 });
   });
 });
+
+describe("Moderation workflow (group project)", () => {
+  test("a student's new submission is pending: hidden from the public, visible to its owner", async () => {
+    const student = await loginAs("hamza@example.edu", "student");
+    const created = await student.post("/api/projects").send(validProject);
+    expect(created.status).toBe(201);
+    expect(created.body.data.status).toBe("pending");
+    const id = created.body.data.id;
+
+    const list = await request(app).get("/api/projects");
+    expect(list.body.data.map((p) => p.id)).not.toContain(id);
+    expect((await request(app).get(`/api/projects/${id}`)).status).toBe(404);
+    const other = await loginAs("zainab@example.edu", "student");
+    expect((await other.get(`/api/projects/${id}`)).status).toBe(404);
+
+    const own = await student.get(`/api/projects/${id}`);
+    expect(own.status).toBe(200);
+    expect(own.body.data.history[0]).toMatchObject({ action: "submitted", to: "pending", by: "Hamza Tariq" });
+    const mine = await student.get("/api/projects").query({ mine: "true" });
+    expect(mine.body.data.map((p) => p.id)).toContain(id);
+  });
+
+  test("seeded unpublished projects are not counted in public stats", async () => {
+    const res = await request(app).get("/api/stats");
+    expect(res.body.data.totals.projects).toBe(8);
+  });
+
+  test("a moderator approves a pending project; it becomes public and the decision is audited", async () => {
+    const mod = await loginAs("moderator@example.edu", "moderator");
+    const id = seeded.byTitle.get("Hostel Laundry Booker").toString();
+    const res = await mod.patch(`/api/projects/${id}/status`).send({ status: "approved" });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("approved");
+    expect(res.body.data.history[0]).toMatchObject({ action: "approved", from: "pending", to: "approved", by: "Nadia Qureshi" });
+    const pub = await request(app).get(`/api/projects/${id}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body.data).not.toHaveProperty("history"); // audit trail is not public
+    expect(pub.body.data).not.toHaveProperty("moderationNote");
+  });
+
+  test("rejecting needs a reason (422) and impossible transitions are refused (409)", async () => {
+    const mod = await loginAs("moderator@example.edu", "moderator");
+    const pending = seeded.byTitle.get("Hostel Laundry Booker").toString();
+    const noReason = await mod.patch(`/api/projects/${pending}/status`).send({ status: "rejected" });
+    expect(noReason.status).toBe(422);
+    expect(noReason.body.errors.note).toBeDefined();
+    const approved = seeded.byTitle.get("CampusEats").toString();
+    expect((await mod.patch(`/api/projects/${approved}/status`).send({ status: "pending" })).status).toBe(409);
+    expect((await mod.patch(`/api/projects/${approved}/status`).send({ status: "approved" })).status).toBe(409);
+  });
+
+  test("students and reviewers cannot moderate or list unpublished projects -> 403; anonymous -> 401", async () => {
+    const id = seeded.byTitle.get("Hostel Laundry Booker").toString();
+    expect((await request(app).patch(`/api/projects/${id}/status`).send({ status: "approved" })).status).toBe(401);
+    const owner = await loginAs("hamza@example.edu", "student");
+    expect((await owner.patch(`/api/projects/${id}/status`).send({ status: "approved" })).status).toBe(403);
+    expect((await owner.get("/api/projects").query({ status: "pending" })).status).toBe(403);
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    expect((await reviewer.get("/api/moderation/queue")).status).toBe(403);
+  });
+
+  test("editing a rejected project resubmits it for moderation", async () => {
+    const owner = await loginAs("zainab@example.edu", "student");
+    const id = seeded.byTitle.get("Quiz Blitz").toString();
+    const before = await owner.get(`/api/projects/${id}`);
+    expect(before.body.data).toMatchObject({ status: "rejected", moderationNote: expect.stringMatching(/repository/) });
+    const body = { ...validProject, title: "Quiz Blitz", members: ["Zainab Noor"], repo: "https://github.com/demo/quiz-blitz" };
+    const res = await owner.put(`/api/projects/${id}`).send(body);
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("pending");
+    const after = await owner.get(`/api/projects/${id}`);
+    expect(after.body.data.history[0]).toMatchObject({ action: "resubmitted", from: "rejected", to: "pending" });
+  });
+
+  test("unpublished projects cannot be liked or reviewed -> 409 / 404", async () => {
+    const owner = await loginAs("hamza@example.edu", "student");
+    const id = seeded.byTitle.get("Hostel Laundry Booker").toString();
+    expect((await owner.post(`/api/projects/${id}/like`)).status).toBe(409);
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    expect((await reviewer.post(`/api/projects/${id}/reviews`).send({ rating: 4, comment: "Looks promising so far." })).status).toBe(404);
+  });
+});
+
+describe("Content reports (group project)", () => {
+  const campus = () => seeded.byTitle.get("CampusEats").toString(); // owned by Hamza
+
+  test("a user reports a project once (201, then 409); invalid reason -> 422; own project -> 403", async () => {
+    const zainab = await loginAs("zainab@example.edu", "student");
+    const ok = await zainab.post(`/api/projects/${campus()}/reports`).send({ reason: "Spam or advertising", details: "Links to a food delivery advert." });
+    expect(ok.status).toBe(201);
+    expect((await zainab.post(`/api/projects/${campus()}/reports`).send({ reason: "Spam or advertising" })).status).toBe(409);
+    expect((await zainab.post(`/api/projects/${campus()}/reports`).send({ reason: "Because" })).status).toBe(422);
+    const hamza = await loginAs("hamza@example.edu", "student");
+    expect((await hamza.post(`/api/projects/${campus()}/reports`).send({ reason: "Other", details: "Reporting my own project." })).status).toBe(403);
+    expect((await request(app).post(`/api/projects/${campus()}/reports`).send({ reason: "Other" })).status).toBe(401);
+  });
+
+  test("the moderation queue lists pending submissions and open reports", async () => {
+    const mod = await loginAs("moderator@example.edu", "moderator");
+    const res = await mod.get("/api/moderation/queue");
+    expect(res.status).toBe(200);
+    expect(res.body.data.pending.map((p) => p.title)).toEqual(["Hostel Laundry Booker"]);
+    expect(res.body.data.reports).toHaveLength(1);
+    expect(res.body.data.reports[0]).toMatchObject({ reason: "Broken or unsafe links", project: { title: "Shuttle Tracker" } });
+    expect(res.body.data.counts).toMatchObject({ pending: 1, approved: 8, rejected: 1, hidden: 0, openReports: 1 });
+  });
+
+  test("resolving a report can hide the project; a closed report cannot be closed again (409)", async () => {
+    const mod = await loginAs("moderator@example.edu", "moderator");
+    const queue = await mod.get("/api/moderation/queue");
+    const report = queue.body.data.reports[0];
+    const res = await mod.patch(`/api/moderation/reports/${report.id}`).send({ status: "resolved", resolution: "Demo link is unrelated; hidden until fixed.", hideProject: true });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ projectHidden: true, data: { status: "resolved", resolvedBy: "Nadia Qureshi" } });
+    expect((await request(app).get(`/api/projects/${report.project.id}`)).status).toBe(404);
+    const again = await mod.patch(`/api/moderation/reports/${report.id}`).send({ status: "dismissed", resolution: "Second try." });
+    expect(again.status).toBe(409);
+    // the team sees why it was hidden
+    const owner = await loginAs("zainab@example.edu", "student");
+    const own = await owner.get(`/api/projects/${report.project.id}`);
+    expect(own.body.data).toMatchObject({ status: "hidden", moderationNote: expect.stringMatching(/unrelated/) });
+  });
+
+  test("moderators may delete any review (moderation) but cannot delete projects", async () => {
+    const mod = await loginAs("moderator@example.edu", "moderator");
+    const { body } = await request(app).get(`/api/projects/${campus()}`);
+    expect((await mod.delete(`/api/reviews/${body.data.reviews[0].id}`)).status).toBe(204);
+    expect((await mod.delete(`/api/projects/${campus()}`)).status).toBe(403);
+  });
+});

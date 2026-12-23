@@ -42,6 +42,7 @@ function errorHandler(err, req, res, next) {
       return res.status(409).json({ message: "That title already exists in this semester.", errors: { title: "That title already exists in this semester. Choose another title." } });
     }
     if (key.includes("email")) return res.status(409).json({ message: "An account with that email already exists.", errors: { email: "An account with that email already exists." } });
+    if (key.includes("reporter")) return res.status(409).json({ message: "You already have an open report on this project." });
     if (key.includes("reviewer")) return res.status(409).json({ message: "You have already reviewed this project." });
     return res.status(409).json({ message: "Duplicate record." });
   }

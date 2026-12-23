@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import { useApi } from "../hooks/useApi.js";
+import { useMeta } from "../hooks/useMeta.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { useShortlistContext } from "../context/ShortlistContext.jsx";
 import { Loading, ErrorState } from "../components/StatusBox.jsx";
 import ReviewSection from "../components/ReviewSection.jsx";
+import { StatusChip, StatusBanner, ModerationPanel, HistoryList, ReportForm } from "../components/Moderation.jsx";
 
 const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -19,7 +22,9 @@ export default function ProjectPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const shortlist = useShortlistContext();
+  const { meta } = useMeta();
   const { data, loading, error, reload, setData } = useApi(`/projects/${id}`);
+  const [reporting, setReporting] = useState(false);
 
   if (loading && !data) return <div className="container section"><Loading label="Loading project…" /></div>;
   if (error) {
@@ -63,11 +68,13 @@ export default function ProjectPage() {
           <span className="chip chip-cat">{p.category}</span>
           {p.featured && <span className="chip chip-featured">★ Featured</span>}
           {p.mine && <span className="chip chip-mine">Yours</span>}
+          <StatusChip status={p.status} />
         </div>
         <h1>{p.title}</h1>
         <p className="card-meta">
           {p.course} · {p.semester} · submitted by {p.owner.name || "a student"} on {fmt(p.createdAt)}
         </p>
+        <StatusBanner project={p} />
         <p className="detail-summary">{p.summary}</p>
 
         <div className="detail-grid">
@@ -91,23 +98,32 @@ export default function ProjectPage() {
         </p>
 
         <div className="card-actions">
-          <button type="button" className={`btn btn-small ${p.likedByMe ? "btn-primary" : "btn-ghost"}`} aria-pressed={p.likedByMe} onClick={like}>
-            ♥ {p.likes} {p.likedByMe ? "Liked" : "Like"}
-          </button>
+          {p.status === "approved" && (
+            <button type="button" className={`btn btn-small ${p.likedByMe ? "btn-primary" : "btn-ghost"}`} aria-pressed={p.likedByMe} onClick={like}>
+              ♥ {p.likes} {p.likedByMe ? "Liked" : "Like"}
+            </button>
+          )}
           <button type="button" className={`btn btn-small ${saved ? "btn-primary" : "btn-ghost"}`} aria-pressed={saved} onClick={() => shortlist.toggle(p.id)}>
             {saved ? "★ Saved" : "☆ Save to shortlist"}
           </button>
-          {p.canEdit && (
-            <>
-              <Link className="btn btn-small btn-ghost" to={`/projects/${p.id}/edit`}>Edit</Link>
-              <button type="button" className="btn btn-small btn-danger" onClick={remove}>Delete</button>
-            </>
+          {p.canEdit && <Link className="btn btn-small btn-ghost" to={`/projects/${p.id}/edit`}>{p.status === "rejected" ? "Edit and resubmit" : "Edit"}</Link>}
+          {p.canDelete && <button type="button" className="btn btn-small btn-danger" onClick={remove}>Delete</button>}
+          {user && !p.canEdit && p.status === "approved" && !reporting && (
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => setReporting(true)}>⚑ Report</button>
           )}
         </div>
-        {p.canEdit && !p.mine && <p className="muted admin-note">You can edit this project because you are an admin (moderation).</p>}
+        {user?.role === "admin" && !p.mine && <p className="muted admin-note">You can edit this project because you are an admin (moderation).</p>}
+        {reporting && meta && <ReportForm projectId={p.id} reasons={meta.reportReasons} onDone={() => setReporting(false)} />}
       </article>
 
-      <ReviewSection project={p} reviews={p.reviews} onChange={reload} />
+      {p.canModerate && (
+        <div className="detail-card">
+          <ModerationPanel project={p} onChanged={(np) => setData((d) => ({ data: { ...np, reviews: d.data.reviews } }))} />
+        </div>
+      )}
+      {p.history && <div className="detail-card"><HistoryList history={p.history} /></div>}
+
+      {p.status === "approved" && <ReviewSection project={p} reviews={p.reviews} onChange={reload} />}
     </div>
   );
 }

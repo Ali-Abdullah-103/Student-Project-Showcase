@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import Stars from "./Stars.jsx";
+import { StatusChip } from "./Moderation.jsx";
 
 /** One project in the grid. Buttons are shown only when the action is allowed. */
 export default function ProjectCard({ project: p, saved, onToggleSave, onLike, onDelete, canLike, busy }) {
@@ -10,6 +11,7 @@ export default function ProjectCard({ project: p, saved, onToggleSave, onLike, o
           <span className="chip chip-cat">{p.category}</span>
           {p.featured && <span className="chip chip-featured">★ Featured</span>}
           {p.mine && <span className="chip chip-mine">Yours</span>}
+          <StatusChip status={p.status} />
         </div>
         <h3 className="card-title" id={`t-${p.id}`}>
           <Link to={`/projects/${p.id}`} className="link-btn">{p.title}</Link>
@@ -23,7 +25,7 @@ export default function ProjectCard({ project: p, saved, onToggleSave, onLike, o
           {p.tags.map((t) => <li key={t} className="tag">{t}</li>)}
         </ul>
         <div className="card-actions">
-          <button
+          {p.status === "approved" && <button
             type="button"
             className={`btn btn-small ${p.likedByMe ? "btn-primary" : "btn-ghost"}`}
             aria-pressed={p.likedByMe}
@@ -33,18 +35,16 @@ export default function ProjectCard({ project: p, saved, onToggleSave, onLike, o
             onClick={() => onLike(p)}
           >
             ♥ {p.likes}
-          </button>
+          </button>}
           <button type="button" className={`btn btn-small ${saved ? "btn-primary" : "btn-ghost"}`} aria-pressed={saved} onClick={() => onToggleSave(p.id)}>
             {saved ? "★ Saved" : "☆ Save"}
           </button>
           <Link to={`/projects/${p.id}`} className="btn btn-small btn-ghost">Details</Link>
-          {p.canEdit && (
-            <>
-              <Link to={`/projects/${p.id}/edit`} className="btn btn-small btn-ghost" aria-label={`Edit ${p.title}`}>Edit</Link>
-              <button type="button" className="btn btn-small btn-danger" aria-label={`Delete ${p.title}`} disabled={busy} onClick={() => onDelete(p)}>
-                Delete
-              </button>
-            </>
+          {p.canEdit && <Link to={`/projects/${p.id}/edit`} className="btn btn-small btn-ghost" aria-label={`Edit ${p.title}`}>Edit</Link>}
+          {p.canDelete && (
+            <button type="button" className="btn btn-small btn-danger" aria-label={`Delete ${p.title}`} disabled={busy} onClick={() => onDelete(p)}>
+              Delete
+            </button>
           )}
         </div>
       </article>

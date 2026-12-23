@@ -16,7 +16,9 @@ export default function EditPage() {
 
   async function save(values) {
     const res = await api(`/projects/${id}`, { method: "PUT", body: values });
-    toast(`"${res.data.title}" was updated.`);
+    toast(res.data.status === "pending" && data.data.status === "rejected"
+      ? `"${res.data.title}" was resubmitted for moderation.`
+      : `"${res.data.title}" was updated.`);
     navigate(`/projects/${id}`);
   }
 

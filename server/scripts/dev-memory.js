@@ -13,7 +13,7 @@ const { seedDatabase } = require("./seed-data");
   console.log(`In-memory MongoDB running at ${uri}`);
   const server = await start(uri, config.port);
   await seedDatabase();
-  console.log("Demo logins: admin@example.edu / Admin#2026 · reviewer@example.edu / Review#2026 · hamza@example.edu / Student#2026");
+  console.log("Demo logins: admin@example.edu / Admin#2026 · moderator@example.edu / Moderate#2026 · reviewer@example.edu / Review#2026 · hamza@example.edu / Student#2026");
 
   const stop = async () => {
     server.close();

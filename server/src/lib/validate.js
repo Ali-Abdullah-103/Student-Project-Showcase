@@ -1,6 +1,9 @@
 // Server-side validation (ported from Assignment 2's validate_project()).
 // Every function returns { clean, errors } where errors maps field -> message.
-const { CATEGORIES, SEMESTERS, ROLES, TEAM_MIN, TEAM_MAX, TAGS_MAX } = require("./constants");
+const {
+  CATEGORIES, SEMESTERS, ROLES, TEAM_MIN, TEAM_MAX, TAGS_MAX,
+  STATUS_TRANSITIONS, STATUS_NEEDS_REASON, REPORT_REASONS
+} = require("./constants");
 
 const str = (v) => (typeof v === "string" ? v.trim() : "");
 
@@ -105,9 +108,63 @@ function validateRole(body) {
   return ROLES.includes(role) ? { clean: { role }, errors: {} } : { clean: {}, errors: { role: `Role must be one of: ${ROLES.join(", ")}.` } };
 }
 
+/** Moderator decision: { status, note }. `current` is the project's status now. */
+function validateStatusChange(body, current) {
+  const b = body && typeof body === "object" ? body : {};
+  const status = str(b.status);
+  const note = str(b.note);
+  const errors = {};
+  const allowed = STATUS_TRANSITIONS[current] || [];
+  if (!allowed.includes(status)) {
+    errors.status = allowed.length
+      ? `A ${current} project can only be moved to: ${allowed.join(", ")}.`
+      : `A ${current} project cannot be changed by a moderator.`;
+  }
+  if (STATUS_NEEDS_REASON.includes(status) && note.length < 10) errors.note = "Give the team a reason (at least 10 characters).";
+  if (note.length > 300) errors.note = "Keep the note under 300 characters.";
+  return { clean: { status, note }, errors };
+}
+
+function validateReport(body) {
+  const b = body && typeof body === "object" ? body : {};
+  const errors = {};
+  const reason = str(b.reason);
+  if (!REPORT_REASONS.includes(reason)) errors.reason = "Choose a reason for the report.";
+  const details = str(b.details);
+  if (details.length > 500) errors.details = "Details must be 500 characters or fewer.";
+  if (reason === "Other" && details.length < 10) errors.details = "Describe the problem (at least 10 characters).";
+  return { clean: { reason, details }, errors };
+}
+
+function validateReportDecision(body) {
+  const b = body && typeof body === "object" ? body : {};
+  const errors = {};
+  const status = str(b.status);
+  if (!["resolved", "dismissed"].includes(status)) errors.status = "Status must be resolved or dismissed.";
+  const resolution = str(b.resolution);
+  if (resolution.length < 5 || resolution.length > 300) errors.resolution = "Add a short note (5–300 characters).";
+  const hideProject = b.hideProject === true;
+  if (hideProject && status !== "resolved") errors.hideProject = "Only a resolved report can hide the project.";
+  return { clean: { status, resolution, hideProject }, errors };
+}
+
 /** Escape user text before using it inside a RegExp (prevents ReDoS/regex injection). */
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-module.exports = { validateProject, validateRegister, validateReview, validateRole, normalise, splitList, escapeRegex };
+module.exports = {
+  validateProject,
+  validateRegister,
+  validateReview,
+  validateRole,
+  validateStatusChange,
+  validateReport,
+  validateReportDecision,
+  normalise,
+  splitList,
+  escapeRegex,
+  isHttpUrl,
+  NAME_RE,
+  EMAIL_RE
+};

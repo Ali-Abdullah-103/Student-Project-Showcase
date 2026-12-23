@@ -21,6 +21,7 @@ export default function Header() {
 
   const canSubmit = user && (user.role === "student" || user.role === "admin");
   const canReview = user && (user.role === "reviewer" || user.role === "admin");
+  const canModerate = user && (user.role === "moderator" || user.role === "admin");
 
   return (
     <header className="site-header">
@@ -40,6 +41,7 @@ export default function Header() {
             <li><NavLink to="/" end onClick={close}>Browse</NavLink></li>
             {canSubmit && <li><NavLink to="/submit" onClick={close}>Submit</NavLink></li>}
             {canReview && <li><NavLink to="/review-queue" onClick={close}>Review queue</NavLink></li>}
+            {canModerate && <li><NavLink to="/moderation" onClick={close}>Moderation</NavLink></li>}
             <li><NavLink to="/stats" onClick={close}>Stats</NavLink></li>
             <li>
               <NavLink to="/shortlist" onClick={close}>

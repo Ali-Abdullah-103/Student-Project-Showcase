@@ -7,20 +7,25 @@ const { asyncHandler } = require("../middleware/errors");
 
 const router = express.Router();
 
-// GET /api/stats – summary view computed with MongoDB aggregation pipelines
+// GET /api/stats – summary view computed with MongoDB aggregation pipelines.
+// Only approved (published) projects are counted, so unmoderated submissions never leak.
+const PUBLIC = { $match: { status: "approved" } };
+
 router.get(
   "/",
   asyncHandler(async (req, res) => {
     const [byCategory, bySemester, topTags, totals, mostLiked, topRated, reviewCount, studentCount] = await Promise.all([
-      Project.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }]),
-      Project.aggregate([{ $group: { _id: "$semester", count: { $sum: 1 } } }]),
+      Project.aggregate([PUBLIC, { $group: { _id: "$category", count: { $sum: 1 } } }]),
+      Project.aggregate([PUBLIC, { $group: { _id: "$semester", count: { $sum: 1 } } }]),
       Project.aggregate([
+        PUBLIC,
         { $unwind: "$tags" },
         { $group: { _id: { $toLower: "$tags" }, label: { $first: "$tags" }, count: { $sum: 1 } } },
         { $sort: { count: -1, _id: 1 } },
         { $limit: 8 }
       ]),
       Project.aggregate([
+        PUBLIC,
         {
           $group: {
             _id: null,
@@ -31,8 +36,8 @@ router.get(
           }
         }
       ]),
-      Project.findOne().sort({ likes: -1 }).select("title likes"),
-      Project.findOne({ ratingCount: { $gt: 0 } }).sort({ ratingAvg: -1, ratingCount: -1 }).select("title ratingAvg ratingCount"),
+      Project.findOne({ status: "approved" }).sort({ likes: -1 }).select("title likes"),
+      Project.findOne({ status: "approved", ratingCount: { $gt: 0 } }).sort({ ratingAvg: -1, ratingCount: -1 }).select("title ratingAvg ratingCount"),
       Review.estimatedDocumentCount(),
       User.countDocuments({ role: "student" })
     ]);
