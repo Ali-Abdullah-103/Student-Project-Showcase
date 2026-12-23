@@ -1,8 +1,8 @@
 {
   "name": "student-project-showcase",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "CS344 Assignment 3 – React client + Express/MongoDB API, deployed as one Node service",
+  "description": "CS344 Group Project – Student Project Showcase (React + Express + MongoDB), deployed as one Node service",
   "engines": {
     "node": ">=20"
   },

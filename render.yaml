@@ -2,10 +2,10 @@
 # Secrets are entered in the Render dashboard, never committed.
 services:
   - type: web
-    name: student-project-showcase
+    name: student-project-showcase-group
     runtime: node
     plan: free
-    branch: assignment-3
+    branch: group-project
     buildCommand: npm run build
     startCommand: npm start
     healthCheckPath: /api/health
