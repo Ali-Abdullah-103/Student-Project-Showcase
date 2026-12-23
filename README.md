@@ -1,9 +1,16 @@
 # Student Project Showcase – CS344 Group Project (React + Express + MongoDB)
 
-**Course:** CS344 Web Engineering
-**Idea:** #31 Student Project Showcase, extended from Assignment 3 (by Ali Abdullah Abbasi)
-**Team:** _add the three members' names and roll numbers here_
-**Branches:** `main` = A1 · `assignment-2` = A2 · `assignment-3` = A3 · **`group-project` = this project**
+- **Course:** CS344 Web Engineering
+- **Idea:** #31 Student Project Showcase, extended from Assignment 3 (by Ali Abdullah Abbasi)
+- **Branches:** `main` = A1 · `assignment-2` = A2 · `assignment-3` = A3 · **`group-project` = this project**
+
+### Team
+
+| Member | CMS ID |
+|---|---|
+| Ali Abdullah Abbasi | 515940 |
+| Wasi Ullah | 517525 |
+| Muhammad Ahmad | 509824 |
 
 Students publish their semester projects; visitors browse, search and shortlist them; faculty reviewers and recruiters rate and comment on them. The group project turns the Assignment 3 app into a moderated showcase with **real team membership, per-member contribution evidence, moderation and searchable public profiles**.
 
@@ -183,19 +190,8 @@ docs/screenshots/       screenshots (from Assignment 3 – to be updated for the
 render.yaml             Render deployment settings
 ```
 
-## Team contributions
-
-_Fill in before submission: each member's role, the features/files they owned, and links to their commits, issues and PRs._
-
-| Member | Role | Owned work |
-|---|---|---|
-| | | |
-| | | |
-| | | |
-
-## Attribution and AI assistance
+## Attribution
 
 - **Libraries:** React, React Router, Vite, Express, Mongoose, bcryptjs, jsonwebtoken, cookie-parser, helmet, express-rate-limit, Jest, Supertest and mongodb-memory-server (MIT); dotenv (BSD-2).
 - No templates, images or fonts were copied. Icons are Unicode characters.
 - All sample records, names and links are fictional and use `example.edu` / `example.app` / demo GitHub URLs.
-- **AI assistance:** parts of the group-project code and this README were drafted with an AI assistant (Claude) and then reviewed, tested and adjusted by the team. _Describe here how the team used and checked it._
