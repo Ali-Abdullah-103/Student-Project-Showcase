@@ -14,6 +14,8 @@ const TEAM_MIN = 1;
 const TEAM_MAX = 4;
 const TAGS_MAX = 6;
 const SKILLS_MAX = 10;
+// Saved projects per account (the shortlist).
+const SHORTLIST_MAX = 100;
 
 // Group project: team membership. "listed" = name only, "invited" = waiting for that account to accept,
 // "accepted" = a confirmed account that may edit the project and write its own contribution statement.
@@ -45,6 +47,7 @@ module.exports = {
   TEAM_MAX,
   TAGS_MAX,
   SKILLS_MAX,
+  SHORTLIST_MAX,
   MEMBER_STATUSES,
   PROJECT_STATUSES,
   STATUS_TRANSITIONS,

@@ -8,6 +8,13 @@ export class ApiError extends Error {
   }
 }
 
+// Called when the server says the login is no longer valid (expired or revoked), so the
+// UI can log out too. Auth endpoints are excluded: a wrong password is not an expired session.
+let onUnauthorized = null;
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = fn;
+}
+
 export async function api(path, { method = "GET", body, signal } = {}) {
   let res;
   try {
@@ -29,6 +36,7 @@ export async function api(path, { method = "GET", body, signal } = {}) {
   } catch {
     if (!res.ok) throw new ApiError(`Request failed (${res.status}).`, res.status);
   }
+  if (res.status === 401 && !path.startsWith("/auth/") && onUnauthorized) onUnauthorized();
   if (!res.ok) throw new ApiError(data?.message || `Request failed (${res.status}).`, res.status, data?.errors);
   return data;
 }

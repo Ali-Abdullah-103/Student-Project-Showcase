@@ -23,7 +23,9 @@ const userSchema = new mongoose.Schema(
       github: { type: String, default: "", maxlength: 200 },
       linkedin: { type: String, default: "", maxlength: 200 },
       website: { type: String, default: "", maxlength: 200 }
-    }
+    },
+    // Saved projects ("shortlist"), private to this account; never included in public output.
+    shortlist: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Project" }], default: [], select: false }
   },
   { timestamps: true }
 );

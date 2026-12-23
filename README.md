@@ -18,13 +18,13 @@ Students publish their semester projects; visitors browse, search and shortlist 
 
 | Role | Can do |
 |---|---|
-| Visitor | Browse and search **published** projects and **public** profiles; shortlist (browser only) |
+| Visitor | Browse and search **published** projects and **public** profiles; shortlist in this browser (moved onto the account at login) |
 | `student` | Submit projects (they start as *pending*); edit projects they own or are a **confirmed member** of; delete projects they own; accept/decline team invitations; write their own contribution statement; edit their profile; like; report |
 | `reviewer` | Rate (1–5) and comment on published projects they are not on the team of; review queue; like; report |
 | `moderator` | Approve / request changes / hide / restore projects; resolve or dismiss reports; delete reviews |
 | `admin` | Everything, including editing/deleting any project and changing user roles |
 
-New accounts are always `student`; only an admin can grant other roles.
+New accounts are always `student`; only an admin can grant other roles. Every logged-in account has its own private **shortlist**, stored on the account so it follows the user to any device.
 
 Rules carried over from A1–A3: a team has **1–4 members**; a title appears **once per semester** (case-insensitive, 409); a project is **Featured** only with both a GitHub repo and a live demo (computed, never stored).
 
@@ -113,12 +113,13 @@ cd server
 npm test
 ```
 
-53 Jest + Supertest tests run against a temporary in-memory MongoDB:
+57 Jest + Supertest tests run against a temporary in-memory MongoDB:
 - **A3 behaviour:** register/login, project CRUD, filters, likes, stats, reviews, validation, injection attempts, 401/403/404/409/422 cases.
 - **Moderation:** pending projects hidden from the public and other students; approve/reject with audit entries; reason required (422); impossible transitions (409); only moderators can moderate or list unpublished projects; resubmission after rejection; no likes/reviews on unpublished projects.
 - **Reports:** one open report per user (409), own project (403), queue contents, resolving hides the project, closed reports cannot be closed again.
 - **Teams:** owner auto-confirmed, invitations (existing and future accounts), accept/decline, confirmed members can edit but not delete, contribution statements protected from other editors, emails never public, team members cannot review their own project.
 - **Profiles:** only public profiles listed, no emails, keyword/skill/role search, private profiles 404 except to the owner, unsafe links rejected, new accounts private by default.
+- **Shortlist:** private per account, login required, only visible projects can be saved (404 otherwise), merging browser saves skips invalid/hidden ids, deleted projects are removed from every shortlist.
 
 ## Deployment
 
@@ -150,6 +151,7 @@ Base URL `/api`. JSON in and out. Errors: `{ "message": "...", "errors": { "fiel
 | `GET /invitations` | logged in | 200 | 401 |
 | `GET /profiles?q&skill&role` · `GET /profiles/:id` | anyone (public profiles) | 200 | 400, 404 |
 | `GET /profiles/me` · `PUT /profiles/me` | logged in | 200 | 401, 422 |
+| `GET /shortlist` · `PUT /shortlist/:projectId` · `DELETE /shortlist/:projectId` · `POST /shortlist/merge` | logged in (own shortlist only) | 200 | 400, 401, 404, 409 |
 | `GET /stats` | anyone (published projects only) | 200 | – |
 | `GET /users` · `PATCH /users/:id/role` | admin | 200 | 401, 403, 404, 409, 422 |
 
@@ -182,7 +184,7 @@ server/
   src/lib/              access (who may do what), team (invitations/merging), validate, serialize, constants
   src/middleware/       auth (JWT, roles, origin check), errors
   scripts/              seed.js, seed-data.js, seed-projects.json, dev-memory.js
-  tests/api.test.js     53 Jest + Supertest tests
+  tests/api.test.js     57 Jest + Supertest tests
 client/
   src/components/       ProjectCard, ProjectForm (team editor), TeamSection, Moderation, ReviewSection, …
   src/pages/            Browse, Project, Submit, Edit, Moderation, Invitations, People, Profile, MyProfile, Stats, Shortlist, ReviewQueue, AdminUsers, Login/Register

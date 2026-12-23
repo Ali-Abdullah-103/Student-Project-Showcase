@@ -158,7 +158,11 @@ router.delete(
   asyncHandler(async (req, res) => {
     const project = await findVisibleProject(req.params.id, req.user);
     if (!canDeleteProject(req.user, project)) throw new HttpError(403, "Only the project owner or an admin can delete it.");
-    await Promise.all([Review.deleteMany({ project: project._id }), Report.deleteMany({ project: project._id })]);
+    await Promise.all([
+      Review.deleteMany({ project: project._id }),
+      Report.deleteMany({ project: project._id }),
+      User.updateMany({ shortlist: project._id }, { $pull: { shortlist: project._id } })
+    ]);
     await project.deleteOne();
     res.status(204).end();
   })

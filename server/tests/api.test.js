@@ -610,3 +610,67 @@ describe("Public profiles (group project)", () => {
     expect((await request(app).get(`/api/profiles/${reg.body.user.id}`)).status).toBe(404);
   });
 });
+
+describe("Shortlist saved per account (group project)", () => {
+  const idOf = (title) => seeded.byTitle.get(title).toString();
+
+  test("each account has its own private shortlist; visitors must log in", async () => {
+    expect((await request(app).get("/api/shortlist")).status).toBe(401);
+    expect((await request(app).put(`/api/shortlist/${idOf("LeafScan")}`)).status).toBe(401);
+
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const add = await hamza.put(`/api/shortlist/${idOf("LeafScan")}`);
+    expect(add.status).toBe(200);
+    expect(add.body.ids).toEqual([idOf("LeafScan")]);
+    expect((await hamza.put(`/api/shortlist/${idOf("LeafScan")}`)).body.ids).toHaveLength(1); // saving twice is harmless
+
+    const mine = await hamza.get("/api/shortlist");
+    expect(mine.body.data.map((p) => p.title)).toEqual(["LeafScan"]);
+    expect((await reviewer.get("/api/shortlist")).body).toEqual({ ids: [], data: [] });
+
+    // the shortlist never leaks through account or profile output
+    const me = await hamza.get("/api/auth/me");
+    expect(me.body.user.shortlist).toBeUndefined();
+
+    const del = await hamza.delete(`/api/shortlist/${idOf("LeafScan")}`);
+    expect(del.status).toBe(200);
+    expect(del.body.ids).toEqual([]);
+    expect((await hamza.delete(`/api/shortlist/${idOf("LeafScan")}`)).status).toBe(200);
+  });
+
+  test("only projects the user can see may be saved", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const pending = idOf("Hostel Laundry Booker"); // Hamza's unpublished project
+    expect((await reviewer.put(`/api/shortlist/${pending}`)).status).toBe(404);
+    expect((await hamza.put(`/api/shortlist/${pending}`)).status).toBe(200); // the owner can
+    expect((await reviewer.put("/api/shortlist/not-an-id")).status).toBe(400);
+    expect((await reviewer.put("/api/shortlist/0123456789abcdef01234567")).status).toBe(404);
+  });
+
+  test("merge adds projects saved before login and skips invalid or hidden ones", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const res = await reviewer.post("/api/shortlist/merge").send({
+      ids: [idOf("LeafScan"), idOf("CampusEats"), idOf("LeafScan"), idOf("Hostel Laundry Booker"), "junk", "0123456789abcdef01234567"]
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.ids.sort()).toEqual([idOf("CampusEats"), idOf("LeafScan")].sort());
+    expect((await reviewer.post("/api/shortlist/merge").send({ ids: "LeafScan" })).status).toBe(400);
+    expect((await reviewer.post("/api/shortlist/merge").send({ ids: [1, 2] })).status).toBe(400);
+  });
+
+  test("deleted projects leave every shortlist; hidden ones stop showing", async () => {
+    const reviewer = await loginAs("reviewer@example.edu", "reviewer");
+    const admin = await loginAs("admin@example.edu", "admin");
+    await reviewer.post("/api/shortlist/merge").send({ ids: [idOf("LeafScan"), idOf("CampusEats")] });
+
+    expect((await admin.delete(`/api/projects/${idOf("LeafScan")}`)).status).toBe(204);
+    expect((await User.findOne({ email: "reviewer@example.edu" }).select("+shortlist")).shortlist.map(String)).toEqual([idOf("CampusEats")]);
+
+    const hide = await admin.patch(`/api/projects/${idOf("CampusEats")}/status`).send({ status: "hidden", note: "Copied code was reported." });
+    expect(hide.status).toBe(200);
+    const list = await reviewer.get("/api/shortlist");
+    expect(list.body.data).toEqual([]); // still saved, but no longer visible to this reviewer
+  });
+});

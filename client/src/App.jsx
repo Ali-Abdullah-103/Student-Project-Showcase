@@ -1,5 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { useAuth } from "./context/AuthContext.jsx";
+import { useToast } from "./context/ToastContext.jsx";
 import Header from "./components/Header.jsx";
 import RequireRole from "./components/RequireRole.jsx";
 import BrowsePage from "./pages/BrowsePage.jsx";
@@ -28,12 +30,27 @@ function ScrollToTop() {
   return null;
 }
 
+/** Tells the user when their login ended on its own (expired or signed out elsewhere). */
+function SessionNotice() {
+  const { expiredAt } = useAuth();
+  const toast = useToast();
+  const shown = useRef(0);
+  useEffect(() => {
+    if (expiredAt && expiredAt !== shown.current) {
+      shown.current = expiredAt;
+      toast("Your session has expired. Please log in again.", "error");
+    }
+  }, [expiredAt, toast]);
+  return null;
+}
+
 export default function App() {
   return (
     <>
       <a className="skip-link" href="#main">Skip to main content</a>
       <Header />
       <ScrollToTop />
+      <SessionNotice />
       <main id="main" tabIndex={-1}>
         <Routes>
           <Route path="/" element={<BrowsePage />} />

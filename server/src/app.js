@@ -34,6 +34,7 @@ function createApp() {
   app.use("/api/moderation", require("./routes/moderation"));
   app.use("/api/invitations", require("./routes/invitations"));
   app.use("/api/profiles", require("./routes/profiles"));
+  app.use("/api/shortlist", require("./routes/shortlist"));
   app.use("/api", notFound);
 
   // Production: serve the built React app from client/dist on the same origin.
