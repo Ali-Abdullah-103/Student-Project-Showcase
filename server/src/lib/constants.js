@@ -14,6 +14,10 @@ const TEAM_MIN = 1;
 const TEAM_MAX = 4;
 const TAGS_MAX = 6;
 
+// Group project: team membership. "listed" = name only, "invited" = waiting for that account to accept,
+// "accepted" = a confirmed account that may edit the project and write its own contribution statement.
+const MEMBER_STATUSES = ["listed", "invited", "accepted"];
+
 // Group project: moderation workflow. Only "approved" projects are public.
 const PROJECT_STATUSES = ["pending", "approved", "rejected", "hidden"];
 
@@ -39,6 +43,7 @@ module.exports = {
   TEAM_MIN,
   TEAM_MAX,
   TAGS_MAX,
+  MEMBER_STATUSES,
   PROJECT_STATUSES,
   STATUS_TRANSITIONS,
   STATUS_NEEDS_REASON,

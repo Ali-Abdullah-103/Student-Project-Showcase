@@ -428,3 +428,114 @@ describe("Content reports (group project)", () => {
     expect((await mod.delete(`/api/projects/${campus()}`)).status).toBe(403);
   });
 });
+
+describe("Team membership and contribution evidence (group project)", () => {
+  const campus = () => seeded.byTitle.get("CampusEats").toString(); // Hamza (owner) + Sana (confirmed)
+  const teamProject = (members) => ({ ...validProject, members });
+
+  test("the owner listed by name is confirmed automatically; other names stay unlinked", async () => {
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const res = await hamza.post("/api/projects").send(validProject); // members: Hamza Tariq, Zoë Ahmed
+    expect(res.status).toBe(201);
+    expect(res.body.data.members).toEqual([
+      expect.objectContaining({ name: "Hamza Tariq", status: "accepted", isMe: true }),
+      expect.objectContaining({ name: "Zoë Ahmed", status: "listed", userId: null })
+    ]);
+  });
+
+  test("an invited account sees the invitation, can open the pending project and accept it", async () => {
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const created = await hamza.post("/api/projects").send(teamProject([
+      { name: "Hamza Tariq", role: "Lead" },
+      { name: "Zainab Noor", email: "zainab@example.edu", role: "Testing" }
+    ]));
+    expect(created.status).toBe(201);
+    const id = created.body.data.id;
+    expect(created.body.data.members[1]).toMatchObject({ status: "invited", email: "zainab@example.edu" });
+
+    const zainab = await loginAs("zainab@example.edu", "student");
+    const inv = await zainab.get("/api/invitations");
+    expect(inv.body.data).toEqual([expect.objectContaining({ project: expect.objectContaining({ id }), invitedBy: "Hamza Tariq", role: "Testing" })]);
+    expect((await zainab.get(`/api/projects/${id}`)).status).toBe(200); // invitee may look before deciding
+    expect((await zainab.put(`/api/projects/${id}`).send(validProject)).status).toBe(403); // not a member yet
+
+    const accepted = await zainab.post(`/api/projects/${id}/team/respond`).send({ accept: true });
+    expect(accepted.status).toBe(200);
+    expect(accepted.body.data.members[1]).toMatchObject({ status: "accepted", isMe: true });
+    expect(accepted.body.data.history[0].action).toBe("member-joined");
+
+    // a confirmed member can edit the project but not delete it, and sees it under "My projects"
+    const edit = await zainab.put(`/api/projects/${id}`).send(teamProject([
+      { name: "Hamza Tariq", role: "Lead" },
+      { name: "Zainab Noor", email: "zainab@example.edu", role: "Testing and docs" }
+    ]));
+    expect(edit.status).toBe(200);
+    expect(edit.body.data.members[1]).toMatchObject({ status: "accepted", role: "Testing and docs" });
+    expect((await zainab.delete(`/api/projects/${id}`)).status).toBe(403);
+    const mine = await zainab.get("/api/projects").query({ mine: "true" });
+    expect(mine.body.data.map((p) => p.id)).toContain(id);
+  });
+
+  test("declining removes the member; answering twice -> 404", async () => {
+    const bilal = await loginAs("bilal@example.edu", "student");
+    const id = seeded.byTitle.get("Hostel Laundry Booker").toString(); // Bilal is invited in the seed data
+    const res = await bilal.post(`/api/projects/${id}/team/respond`).send({ accept: false });
+    expect(res.status).toBe(200);
+    expect(res.body.data.members.map((m) => m.name)).toEqual(["Hamza Tariq"]);
+    expect((await bilal.post(`/api/projects/${id}/team/respond`).send({ accept: true })).status).toBe(404);
+    expect((await bilal.get(`/api/projects/${id}`)).status).toBe(404); // pending project is private again
+  });
+
+  test("an invitation to an email without an account is claimed when that person registers", async () => {
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const created = await hamza.post("/api/projects").send(teamProject([
+      { name: "Hamza Tariq" },
+      { name: "Newcomer Student", email: "newcomer@example.edu" }
+    ]));
+    expect(created.body.data.members[1]).toMatchObject({ status: "invited" });
+    const agent = request.agent(app);
+    expect((await agent.post("/api/auth/register").send({ name: "Newcomer Student", email: "newcomer@example.edu", password: "abc12345" })).status).toBe(201);
+    const inv = await agent.get("/api/invitations");
+    expect(inv.body.data.map((i) => i.project.id)).toEqual([created.body.data.id]);
+  });
+
+  test("confirmed members write their own contribution; others cannot overwrite it", async () => {
+    const sana = await loginAs("sana@example.edu", "student");
+    const res = await sana.patch(`/api/projects/${campus()}/team/me`).send({
+      role: "Frontend", contribution: "Built every checkout screen and the accessibility fixes.", evidence: "https://github.com/demo-student/campuseats/commits?author=sana"
+    });
+    expect(res.status).toBe(200);
+    expect((await sana.patch(`/api/projects/${campus()}/team/me`).send({ contribution: "Too short", evidence: "javascript:alert(1)" })).status).toBe(422);
+    const zainab = await loginAs("zainab@example.edu", "student");
+    expect((await zainab.patch(`/api/projects/${campus()}/team/me`).send({ contribution: "I was never on this team." })).status).toBe(403);
+
+    // the owner re-saves the team with a different statement for Sana: it is ignored
+    const hamza = await loginAs("hamza@example.edu", "student");
+    const current = (await hamza.get(`/api/projects/${campus()}`)).body.data;
+    const body = { ...current, members: current.members.map((m) => (m.name === "Sana Iqbal" ? { ...m, contribution: "Did nothing." } : m)) };
+    const saved = await hamza.put(`/api/projects/${campus()}`).send(body);
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.members.find((m) => m.name === "Sana Iqbal")).toMatchObject({ status: "accepted", contribution: expect.stringMatching(/checkout screen/) });
+  });
+
+  test("the public sees roles and contributions but never member emails", async () => {
+    const res = await request(app).get(`/api/projects/${campus()}`);
+    const sana = res.body.data.members.find((m) => m.name === "Sana Iqbal");
+    expect(sana).toMatchObject({ status: "accepted", role: "Frontend", userId: expect.any(String) });
+    res.body.data.members.forEach((m) => expect(m).not.toHaveProperty("email"));
+    expect(JSON.stringify(res.body)).not.toContain("inviteEmail");
+    const search = await request(app).get("/api/projects").query({ q: "sana iqbal" });
+    expect(search.body.data.map((p) => p.title)).toEqual(["CampusEats"]);
+  });
+
+  test("a reviewer who is a confirmed team member cannot review that project", async () => {
+    const admin = await loginAs("admin@example.edu", "admin");
+    const sanaUser = await User.findOne({ email: "sana@example.edu" });
+    await admin.patch(`/api/users/${sanaUser._id}/role`).send({ role: "reviewer" });
+    const sana = await loginAs("sana@example.edu", "student");
+    const res = await sana.post(`/api/projects/${campus()}/reviews`).send({ rating: 5, comment: "Rating my own team's work." });
+    expect(res.status).toBe(403);
+    const queue = await sana.get("/api/reviews/queue");
+    expect(queue.body.data.map((p) => p.title)).not.toContain("CampusEats");
+  });
+});

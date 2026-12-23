@@ -55,14 +55,8 @@ function validateProject(body) {
   if (tags.length < 1 || tags.length > TAGS_MAX) errors.tags = `Provide 1–${TAGS_MAX} technologies.`;
   else if (tags.some((t) => t.length > 20)) errors.tags = "Each tag must be 20 characters or fewer.";
 
-  const members = splitList(b.members);
-  if (members.length < TEAM_MIN || members.length > TEAM_MAX) {
-    errors.members = `Teams must have ${TEAM_MIN}–${TEAM_MAX} members (you entered ${members.length}).`;
-  } else if (members.some((n) => n.length < 3 || n.length > 60 || !NAME_RE.test(n))) {
-    errors.members = "Use full names with letters only, separated by commas.";
-  } else if (new Set(members.map(normalise)).size !== members.length) {
-    errors.members = "The same member is listed twice.";
-  }
+  const { members, error: memberError } = validateMembers(b.members);
+  if (memberError) errors.members = memberError;
 
   const email = str(b.email).toLowerCase();
   if (!EMAIL_RE.test(email) || email.length > 120) errors.email = "Enter a valid email address.";
@@ -77,6 +71,59 @@ function validateProject(body) {
     clean: { title, category, semester, course, summary, tags, members, email, repo, demo },
     errors
   };
+}
+
+/**
+ * Team members may be sent as names ("A, B" or ["A", "B"]) or as objects
+ * { name, email?, role?, contribution?, evidence? }. Returns normalised objects.
+ */
+function validateMembers(input) {
+  const raw = Array.isArray(input) ? input : splitList(input);
+  const members = raw
+    .map((m) => (typeof m === "string" ? { name: m } : m && typeof m === "object" ? m : null))
+    .filter(Boolean)
+    .map((m) => ({
+      name: str(m.name).replace(/\s+/g, " "),
+      email: str(m.email).toLowerCase(),
+      role: str(m.role),
+      contribution: str(m.contribution),
+      evidence: str(m.evidence)
+    }))
+    .filter((m) => m.name || m.email);
+  let error = "";
+  if (members.length < TEAM_MIN || members.length > TEAM_MAX) {
+    error = `Teams must have ${TEAM_MIN}–${TEAM_MAX} members (you entered ${members.length}).`;
+  } else if (members.some((m) => m.name.length < 3 || m.name.length > 60 || !NAME_RE.test(m.name))) {
+    error = "Use full names with letters only.";
+  } else if (new Set(members.map((m) => normalise(m.name))).size !== members.length) {
+    error = "The same member is listed twice.";
+  } else if (members.some((m) => m.email && (!EMAIL_RE.test(m.email) || m.email.length > 120))) {
+    error = "A member's invite email is not valid.";
+  } else if (new Set(members.filter((m) => m.email).map((m) => m.email)).size !== members.filter((m) => m.email).length) {
+    error = "The same invite email is used twice.";
+  } else if (members.some((m) => m.role.length > 40)) {
+    error = "Each member's role must be 40 characters or fewer.";
+  } else {
+    error = members.map(contributionError).find(Boolean) || "";
+  }
+  return { members, error };
+}
+
+function contributionError({ contribution = "", evidence = "" }) {
+  if (contribution.length > 300) return "A contribution statement must be 300 characters or fewer.";
+  if (evidence && (!isHttpUrl(evidence) || evidence.length > 200)) return "Contribution evidence must be a full http(s) link.";
+  return "";
+}
+
+/** A member editing their own entry: { role, contribution, evidence }. */
+function validateContribution(body) {
+  const b = body && typeof body === "object" ? body : {};
+  const clean = { role: str(b.role), contribution: str(b.contribution), evidence: str(b.evidence) };
+  const errors = {};
+  if (clean.role.length > 40) errors.role = "Role must be 40 characters or fewer.";
+  if (clean.contribution.length < 10 || clean.contribution.length > 300) errors.contribution = "Describe your contribution in 10–300 characters.";
+  if (clean.evidence && (!isHttpUrl(clean.evidence) || clean.evidence.length > 200)) errors.evidence = "Use a full http(s) link (e.g. your commits or pull requests).";
+  return { clean, errors };
 }
 
 function validateRegister(body) {
@@ -158,6 +205,8 @@ module.exports = {
   validateRegister,
   validateReview,
   validateRole,
+  validateMembers,
+  validateContribution,
   validateStatusChange,
   validateReport,
   validateReportDecision,

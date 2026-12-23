@@ -1,5 +1,5 @@
 const mongoose = require("mongoose");
-const { CATEGORIES, SEMESTERS, TEAM_MIN, TEAM_MAX, TAGS_MAX, PROJECT_STATUSES } = require("../lib/constants");
+const { CATEGORIES, SEMESTERS, TEAM_MIN, TEAM_MAX, TAGS_MAX, PROJECT_STATUSES, MEMBER_STATUSES } = require("../lib/constants");
 const { normalise } = require("../lib/validate");
 
 // Group project: audit trail of what happened to a submission and who did it.
@@ -11,6 +11,21 @@ const historySchema = new mongoose.Schema(
     note: { type: String, default: "", maxlength: 300 },
     by: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     at: { type: Date, default: Date.now }
+  },
+  { _id: false }
+);
+
+// Group project: a team member is a name, optionally linked to an account, with a role and a
+// contribution statement (+ evidence link) that only that member can change once they accept.
+const memberSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, minlength: 3, maxlength: 60 },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    inviteEmail: { type: String, default: "", lowercase: true, trim: true, maxlength: 120 }, // never sent to the public
+    status: { type: String, enum: MEMBER_STATUSES, default: "listed" },
+    role: { type: String, default: "", trim: true, maxlength: 40 },
+    contribution: { type: String, default: "", trim: true, maxlength: 300 },
+    evidence: { type: String, default: "", maxlength: 200 } // link to commits, PRs, designs...
   },
   { _id: false }
 );
@@ -29,7 +44,7 @@ const projectSchema = new mongoose.Schema(
       validate: { validator: (a) => a.length >= 1 && a.length <= TAGS_MAX, message: `1–${TAGS_MAX} tags required.` }
     },
     members: {
-      type: [{ type: String, trim: true, maxlength: 60 }],
+      type: [memberSchema],
       validate: {
         validator: (a) => a.length >= TEAM_MIN && a.length <= TEAM_MAX, // assigned rule: team of 1–4
         message: `Teams must have ${TEAM_MIN}–${TEAM_MAX} members.`
@@ -55,6 +70,8 @@ const projectSchema = new mongoose.Schema(
 projectSchema.index({ titleKey: 1, semester: 1 }, { unique: true });
 projectSchema.index({ semester: 1, category: 1 });
 projectSchema.index({ tags: 1 });
+projectSchema.index({ "members.user": 1 });
+projectSchema.index({ "members.inviteEmail": 1 }, { sparse: true });
 
 const HISTORY_MAX = 50;
 /** Adds an audit entry (keeps the newest 50). */

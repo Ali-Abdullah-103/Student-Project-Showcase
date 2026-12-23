@@ -1,6 +1,7 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const User = require("../models/User");
+const Project = require("../models/Project");
 const { validateRegister } = require("../lib/validate");
 const { issueToken, clearToken, requireAuth } = require("../middleware/auth");
 const { HttpError, asyncHandler } = require("../middleware/errors");
@@ -30,6 +31,12 @@ router.post(
     const user = new User({ name: clean.name, email: clean.email, role: "student" });
     await user.setPassword(clean.password);
     await user.save();
+    // Group project: invitations sent to this email before the account existed now belong to it.
+    await Project.updateMany(
+      { members: { $elemMatch: { inviteEmail: user.email, user: null } } },
+      { $set: { "members.$[m].user": user._id } },
+      { arrayFilters: [{ "m.inviteEmail": user.email, "m.user": null }] }
+    );
     issueToken(res, user);
     res.status(201).json({ user: user.toPublic() });
   })

@@ -2,7 +2,9 @@ const express = require("express");
 const Project = require("../models/Project");
 const Review = require("../models/Review");
 const Report = require("../models/Report");
-const { validateProject, validateReview, validateStatusChange, validateReport, escapeRegex, normalise } = require("../lib/validate");
+const User = require("../models/User");
+const { validateProject, validateReview, validateStatusChange, validateReport, validateContribution, escapeRegex, normalise } = require("../lib/validate");
+const { buildTeam } = require("../lib/team");
 const { CATEGORIES, SEMESTERS, PROJECT_STATUSES, MODERATOR_ROLES } = require("../lib/constants");
 const { projectToClient, reviewToClient } = require("../lib/serialize");
 const { isModerator, isOwner, isTeamMember, canEditProject, canDeleteProject, canViewProject } = require("../lib/access");
@@ -10,6 +12,9 @@ const { requireAuth, requireRole } = require("../middleware/auth");
 const { HttpError, asyncHandler, assertObjectId } = require("../middleware/errors");
 
 const router = express.Router();
+
+// Linked member accounts: name for display, email only for the team editors, profile flag for links.
+const MEMBERS = { path: "members.user", select: "name email profilePublic" };
 
 const SORTS = {
   newest: { createdAt: -1, _id: -1 },
@@ -20,14 +25,14 @@ const SORTS = {
 
 /**
  * Which projects this request may list at all (before search filters):
- *  - mine=true  -> projects the user owns, in any status
+ *  - mine=true  -> projects the user owns or is a confirmed member of, in any status
  *  - status=... -> moderators may list any status ("any" = all)
  *  - otherwise  -> only approved (public) projects
  */
 function visibilityFilter(query, user) {
   if (query.mine === "true") {
     if (!user) throw new HttpError(401, "Please log in to see your projects.");
-    return { owner: user._id };
+    return { $or: [{ owner: user._id }, { members: { $elemMatch: { user: user._id, status: "accepted" } } }] };
   }
   if (typeof query.status === "string" && query.status !== "approved") {
     if (!isModerator(user)) throw new HttpError(403, "Only moderators can list unpublished projects.");
@@ -48,7 +53,7 @@ function buildFilter(query) {
       .split(" ")
       .map((word) => {
         const re = new RegExp(escapeRegex(word), "i");
-        return { $or: [{ title: re }, { summary: re }, { course: re }, { tags: re }, { members: re }] };
+        return { $or: [{ title: re }, { summary: re }, { course: re }, { tags: re }, { "members.name": re }] };
       });
   }
   if (typeof query.category === "string" && CATEGORIES.includes(query.category)) filter.category = query.category;
@@ -66,7 +71,7 @@ function buildFilter(query) {
 /** Loads a project the current user may see. Hidden/pending projects look like 404 to everyone else. */
 async function findVisibleProject(id, user, { withHistory = false } = {}) {
   assertObjectId(id, "project id");
-  let query = Project.findById(id).select("+likedBy").populate("owner", "name");
+  let query = Project.findById(id).select("+likedBy").populate("owner", "name").populate(MEMBERS);
   if (withHistory) query = query.populate("history.by", "name");
   const project = await query;
   if (!project || !canViewProject(user, project)) throw new HttpError(404, "Project not found.");
@@ -85,7 +90,7 @@ router.get(
     const filter = { ...visible, ...buildFilter(req.query) };
     const sort = SORTS[req.query.sort] || SORTS.newest;
     const [docs, total] = await Promise.all([
-      Project.find(filter).select("+likedBy").sort(sort).collation({ locale: "en" }).populate("owner", "name").limit(200),
+      Project.find(filter).select("+likedBy").sort(sort).collation({ locale: "en" }).populate("owner", "name").populate(MEMBERS).limit(200),
       Project.countDocuments(visible)
     ]);
     res.json({ data: docs.map((p) => projectToClient(p, req.user)), count: docs.length, total });
@@ -111,12 +116,13 @@ router.post(
   asyncHandler(async (req, res) => {
     const { clean, errors } = validateProject(req.body);
     if (Object.keys(errors).length) throw new HttpError(422, "Please fix the highlighted fields.", errors);
-    const project = new Project({ ...clean, owner: req.user._id });
+    const members = await buildTeam(clean.members, [], req.user, req.user);
+    const project = new Project({ ...clean, members, owner: req.user._id });
     const autoApprove = MODERATOR_ROLES.includes(req.user.role);
     project.status = autoApprove ? "approved" : "pending";
     project.log("submitted", req.user._id, { to: project.status, note: autoApprove ? "Added by an admin (published directly)." : "" });
     await project.save();
-    await project.populate("owner", "name");
+    await project.populate([{ path: "owner", select: "name" }, MEMBERS]);
     res.status(201).location(`/api/projects/${project._id}`).json({ data: projectToClient(project, req.user) });
   })
 );
@@ -130,7 +136,9 @@ router.put(
     if (!canEditProject(req.user, project)) throw new HttpError(403, "You can only edit your own projects.");
     const { clean, errors } = validateProject(req.body);
     if (Object.keys(errors).length) throw new HttpError(422, "Please fix the highlighted fields.", errors);
-    project.set(clean);
+    const owner = await User.findById(project.owner._id).select("name email");
+    const members = await buildTeam(clean.members, project.members, req.user, owner);
+    project.set({ ...clean, members });
     if (project.status === "rejected" && req.user.role !== "admin") {
       project.log("resubmitted", req.user._id, { from: "rejected", to: "pending" });
       project.status = "pending";
@@ -138,6 +146,7 @@ router.put(
       project.log("edited", req.user._id);
     }
     await project.save(); // unique index still enforces one title per semester (409 on conflict)
+    await project.populate(MEMBERS);
     res.json({ data: projectToClient(project, req.user) });
   })
 );
@@ -169,7 +178,50 @@ router.patch(
     project.moderationNote = clean.status === "approved" ? "" : clean.note;
     project.log(clean.status, req.user._id, { from, to: clean.status, note: clean.note });
     await project.save();
-    await project.populate("history.by", "name");
+    await project.populate([{ path: "history.by", select: "name" }, MEMBERS]);
+    res.json({ data: projectToClient(project, req.user, { withHistory: true }) });
+  })
+);
+
+// POST /api/projects/:id/team/respond { accept: true|false } – an invited account answers its invitation
+router.post(
+  "/:id/team/respond",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const project = await findVisibleProject(req.params.id, req.user);
+    const idx = project.members.findIndex((m) => m.status === "invited" && m.user && String(m.user._id || m.user) === String(req.user._id));
+    if (idx < 0) throw new HttpError(404, "You have no open invitation for this project.");
+    if (typeof req.body?.accept !== "boolean") throw new HttpError(422, "Send accept: true or false.", { accept: "Choose accept or decline." });
+    const member = project.members[idx];
+    if (req.body.accept) {
+      member.status = "accepted";
+      member.inviteEmail = "";
+      project.log("member-joined", req.user._id, { note: `${member.name} confirmed they are on the team.` });
+    } else {
+      if (project.members.length === 1) throw new HttpError(409, "You are the only listed member. Ask the owner to change the team first.");
+      project.members.splice(idx, 1);
+      project.log("member-declined", req.user._id, { note: `${member.name} declined and was removed from the team.` });
+    }
+    await project.save();
+    await project.populate([{ path: "history.by", select: "name" }, MEMBERS]);
+    res.json({ data: projectToClient(project, req.user, { withHistory: true }) });
+  })
+);
+
+// PATCH /api/projects/:id/team/me { role, contribution, evidence } – a confirmed member writes their own statement
+router.patch(
+  "/:id/team/me",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const project = await findVisibleProject(req.params.id, req.user);
+    const member = project.members.find((m) => m.status === "accepted" && m.user && String(m.user._id || m.user) === String(req.user._id));
+    if (!member) throw new HttpError(403, "Only confirmed team members can write a contribution statement.");
+    const { clean, errors } = validateContribution(req.body);
+    if (Object.keys(errors).length) throw new HttpError(422, "Please fix the highlighted fields.", errors);
+    member.set(clean);
+    project.log("contribution-updated", req.user._id, { note: `${member.name} updated their contribution.` });
+    await project.save();
+    await project.populate([{ path: "history.by", select: "name" }, MEMBERS]);
     res.json({ data: projectToClient(project, req.user, { withHistory: true }) });
   })
 );
@@ -187,7 +239,7 @@ router.post(
     const update = already
       ? Project.findOneAndUpdate({ _id: project._id, likedBy: uid }, { $pull: { likedBy: uid }, $inc: { likes: -1 } }, { new: true })
       : Project.findOneAndUpdate({ _id: project._id, likedBy: { $ne: uid } }, { $addToSet: { likedBy: uid }, $inc: { likes: 1 } }, { new: true });
-    const updated = (await update.select("+likedBy").populate("owner", "name")) || project;
+    const updated = (await update.select("+likedBy").populate("owner", "name").populate(MEMBERS)) || project;
     res.json({ data: projectToClient(updated, req.user) });
   })
 );

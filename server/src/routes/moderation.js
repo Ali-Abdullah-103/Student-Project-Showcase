@@ -24,7 +24,7 @@ router.get(
   "/queue",
   asyncHandler(async (req, res) => {
     const [pending, reports, byStatus] = await Promise.all([
-      Project.find({ status: "pending" }).sort({ createdAt: 1 }).populate("owner", "name").limit(200),
+      Project.find({ status: "pending" }).sort({ createdAt: 1 }).populate("owner", "name").populate("members.user", "name").limit(200),
       populateReport(Report.find({ status: "open" }).sort({ createdAt: 1 }).limit(200)),
       Project.aggregate([{ $group: { _id: "$status", n: { $sum: 1 } } }])
     ]);

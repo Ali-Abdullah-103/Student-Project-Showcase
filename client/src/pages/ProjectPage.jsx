@@ -8,6 +8,7 @@ import { useToast } from "../context/ToastContext.jsx";
 import { useShortlistContext } from "../context/ShortlistContext.jsx";
 import { Loading, ErrorState } from "../components/StatusBox.jsx";
 import ReviewSection from "../components/ReviewSection.jsx";
+import TeamSection, { InvitationBanner } from "../components/TeamSection.jsx";
 import { StatusChip, StatusBanner, ModerationPanel, HistoryList, ReportForm } from "../components/Moderation.jsx";
 
 const fmt = (d) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -75,12 +76,17 @@ export default function ProjectPage() {
           {p.course} · {p.semester} · submitted by {p.owner.name || "a student"} on {fmt(p.createdAt)}
         </p>
         <StatusBanner project={p} />
+        <InvitationBanner project={p} onAnswered={(np) => (np ? setData((d) => ({ data: { ...np, reviews: d.data.reviews } })) : navigate("/invitations"))} />
         <p className="detail-summary">{p.summary}</p>
 
         <div className="detail-grid">
           <div>
             <h2 className="h3">Team</h2>
-            <ul className="member-list">{p.members.map((m) => <li key={m}>{m}</li>)}</ul>
+            <p>
+              {p.members.length} member{p.members.length > 1 ? "s" : ""}
+              {" · "}{p.members.filter((m) => m.status === "accepted" && m.userId).length} confirmed account(s)
+            </p>
+            <a href="#teamTitle">See contributions ↓</a>
           </div>
           <div>
             <h2 className="h3">Technologies</h2>
@@ -113,6 +119,7 @@ export default function ProjectPage() {
           )}
         </div>
         {user?.role === "admin" && !p.mine && <p className="muted admin-note">You can edit this project because you are an admin (moderation).</p>}
+        <TeamSection project={p} onChanged={(np) => setData((d) => ({ data: { ...np, reviews: d.data.reviews } }))} />
         {reporting && meta && <ReportForm projectId={p.id} reasons={meta.reportReasons} onDone={() => setReporting(false)} />}
       </article>
 

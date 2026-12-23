@@ -1,4 +1,4 @@
-// Demo data for Assignment 3. Projects are the same 8 fictional records used in Assignments 1 and 2.
+// Demo data for the group project. The 8 published projects are the fictional records from Assignments 1–3.
 // Demo passwords are for local demonstration only – they are not real credentials.
 const mongoose = require("mongoose");
 const User = require("../src/models/User");
@@ -44,6 +44,46 @@ const UNPUBLISHED = [
   }
 ];
 
+// Group project: extra student accounts that are team members (not owners).
+const MEMBER_ACCOUNTS = ["Sana Iqbal", "Mahnoor Ali"];
+
+// Group project: team roles, contribution statements and invitations.
+// status "accepted" needs an account; "invited" links the account but waits for it to accept.
+const TEAM = {
+  CampusEats: {
+    "Hamza Tariq": { role: "Backend and team lead", contribution: "Designed the order API and pickup-slot rules; set up CI and deployment.", evidence: "https://github.com/demo-student/campuseats/pulls?q=author%3Ahamza" },
+    "Sana Iqbal": { role: "Frontend", contribution: "Built the menu and checkout screens and ran the usability tests with ten students.", evidence: "https://github.com/demo-student/campuseats/pulls?q=author%3Asana", status: "accepted" }
+  },
+  LeafScan: {
+    "Usman Raza": { role: "ML lead", contribution: "Collected and labelled the leaf dataset and fine-tuned the CNN." },
+    "Mahnoor Ali": { role: "Mobile app", status: "invited" }
+  },
+  "Hostel Laundry Booker": {
+    "Hamza Tariq": { role: "Full stack" },
+    "Bilal Ahmed": { role: "UI design", status: "invited" }
+  }
+};
+
+/** Member entries for a project: owner confirmed, others as given in TEAM (default: name only). */
+function membersFor(title, names, users, ownerEmail) {
+  return names.map((name) => {
+    const extra = TEAM[title]?.[name] || {};
+    const email = emailFor(name);
+    const account = users.get(email);
+    const isOwner = email === ownerEmail;
+    const status = isOwner ? "accepted" : account && extra.status ? extra.status : "listed";
+    return {
+      name,
+      role: extra.role || "",
+      contribution: extra.contribution || "",
+      evidence: extra.evidence || "",
+      status,
+      user: status === "listed" ? null : account._id,
+      inviteEmail: status === "invited" ? email : ""
+    };
+  });
+}
+
 // An open content report for the moderation queue demo.
 const REPORTS = [["recruiter@example.edu", "Shuttle Tracker", "Broken or unsafe links", "The demo link opens an unrelated page."]];
 
@@ -69,12 +109,13 @@ async function seedDatabase({ reset = true, log = console.log } = {}) {
     const email = emailFor(p.members[0]);
     if (!users.has(email)) await addUser({ name: p.members[0], email, role: "student" });
   }
+  for (const name of MEMBER_ACCOUNTS) await addUser({ name, email: emailFor(name), role: "student" });
 
   const byTitle = new Map();
   for (const p of projects) {
     const doc = new Project({
       title: p.title, category: p.category, semester: p.semester, course: p.course, summary: p.summary,
-      tags: p.tags, members: p.members, email: p.email, repo: p.repo, demo: p.demo, likes: p.likes,
+      tags: p.tags, members: membersFor(p.title, p.members, users, emailFor(p.members[0])), email: p.email, repo: p.repo, demo: p.demo, likes: p.likes,
       owner: users.get(emailFor(p.members[0]))._id, status: "approved"
     });
     doc.log("submitted", doc.owner, { to: "pending" });
@@ -89,7 +130,9 @@ async function seedDatabase({ reset = true, log = console.log } = {}) {
   const moderator = users.get("moderator@example.edu")._id;
   for (const u of UNPUBLISHED) {
     const { owner, note, ...fields } = u;
-    const doc = new Project({ ...fields, owner: users.get(owner)._id, moderationNote: note || "" });
+    const doc = new Project({
+      ...fields, members: membersFor(u.title, u.members, users, owner), owner: users.get(owner)._id, moderationNote: note || ""
+    });
     doc.log("submitted", doc.owner, { to: "pending" });
     if (u.status === "rejected") doc.log("rejected", moderator, { from: "pending", to: "rejected", note });
     await doc.save();

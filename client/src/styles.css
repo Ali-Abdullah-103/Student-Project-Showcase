@@ -415,3 +415,27 @@ main:focus { outline: none; }
   .history-list li { grid-template-columns: 11rem 1fr; }
   .history-list li .muted { grid-column: 2; }
 }
+
+/* Team membership and contribution evidence */
+.team-editor { margin-bottom: 0.75rem; }
+.team-rows { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; gap: 0.75rem; }
+.team-row { border: 1px solid var(--c-border); border-radius: 8px; padding: 0.6rem 0.8rem; background: #fbfcfe; }
+.team-row-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.35rem; }
+.team-row-head .btn { margin-left: auto; }
+.team-row textarea { min-height: 2.6rem; }
+.chip-member { background: var(--c-alt); color: var(--c-muted); }
+.chip-member-accepted, .chip-member-self { background: #e3f5ea; color: var(--c-ok); }
+.chip-member-invited { background: #fff1d6; color: #7a4d00; }
+.team-section { border-top: 1px solid var(--c-border); margin-top: 1.25rem; padding-top: 1rem; }
+.team-list { list-style: none; padding: 0; margin: 0 0 0.75rem; display: grid; gap: 0.6rem; }
+.team-member { border-left: 3px solid var(--c-primary); padding: 0.2rem 0 0.2rem 0.75rem; }
+.team-member-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.member-name { font-weight: 700; }
+.member-contribution { margin: 0.2rem 0; }
+.evidence-link { font-size: 0.9rem; }
+.contribution-form { max-width: 640px; border-top: 1px dashed var(--c-border); padding-top: 0.75rem; }
+.invite-banner { border-left: 4px solid var(--c-primary); background: #eef2ff; border-radius: 6px; padding: 0.65rem 0.9rem; margin: 0.75rem 0; }
+.invite-banner p { margin: 0 0 0.5rem; }
+@media (min-width: 600px) {
+  .team-list { grid-template-columns: repeat(2, 1fr); }
+}

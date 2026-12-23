@@ -17,7 +17,8 @@ router.get(
     const projects = await Project.find({
       _id: { $nin: reviewed },
       status: "approved", // only published projects are reviewed
-      owner: { $ne: req.user._id }
+      owner: { $ne: req.user._id },
+      members: { $not: { $elemMatch: { user: req.user._id, status: "accepted" } } } // not their own team's work
     })
       .select("+likedBy")
       .sort({ ratingCount: 1, createdAt: 1 }) // least-reviewed first

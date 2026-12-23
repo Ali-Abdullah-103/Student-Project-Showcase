@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../api.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useShortlistContext } from "../context/ShortlistContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -10,7 +11,17 @@ export default function Header() {
   const toast = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [invites, setInvites] = useState(0);
+  const { pathname } = useLocation();
   const close = () => setOpen(false);
+
+  // Group project: number of open team invitations (refreshed when the page changes).
+  useEffect(() => {
+    if (!user) return setInvites(0);
+    const ctrl = new AbortController();
+    api("/invitations", { signal: ctrl.signal }).then((d) => setInvites(d.data.length)).catch(() => {});
+    return () => ctrl.abort();
+  }, [user, pathname]);
 
   async function handleLogout() {
     await logout();
@@ -48,6 +59,13 @@ export default function Header() {
                 Shortlist <span className="badge" aria-label={`${ids.length} saved`}>{ids.length}</span>
               </NavLink>
             </li>
+            {user && invites > 0 && (
+              <li>
+                <NavLink to="/invitations" onClick={close}>
+                  Invitations <span className="badge" aria-label={`${invites} open`}>{invites}</span>
+                </NavLink>
+              </li>
+            )}
             {user?.role === "admin" && <li><NavLink to="/admin/users" onClick={close}>Users</NavLink></li>}
             {user ? (
               <li className="nav-user">
