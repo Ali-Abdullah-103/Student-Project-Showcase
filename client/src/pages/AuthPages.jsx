@@ -47,14 +47,17 @@ export function LoginPage() {
     <section className="section auth-section" aria-labelledby="loginTitle">
       <div className="container auth-single">
         <form className="submit-form auth-form" onSubmit={submit} noValidate>
-          <h1 id="loginTitle" className="h2">Log in</h1>
+          <div className="auth-head">
+            <h1 id="loginTitle" className="h2">Log in</h1>
+            <p className="muted">Sign in to manage projects, reviews, and your shortlist.</p>
+          </div>
           <AuthField id="loginEmail" label="Email" type="email" autoComplete="email" value={form.email} error={errors.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <AuthField id="loginPassword" label="Password" type="password" autoComplete="current-password" value={form.password} error={errors.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })} />
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Logging in…" : "Log in"}</button>
           {message && <p className="form-status error-status" role="alert">{message}</p>}
-          <p>New here? <Link to="/register">Create a student account</Link></p>
+          <p className="auth-switch">New here? <Link to="/register">Create a student account</Link></p>
         </form>
       </div>
     </section>
@@ -98,9 +101,12 @@ export function RegisterPage() {
 
   return (
     <section className="section auth-section" aria-labelledby="registerTitle">
-      <div className="container auth-layout">
+      <div className="container auth-single">
         <form className="submit-form auth-form" onSubmit={submit} noValidate>
-          <h1 id="registerTitle" className="h2">Create a student account</h1>
+          <div className="auth-head">
+            <h1 id="registerTitle" className="h2">Create a student account</h1>
+            <p className="muted">Join the showcase to submit projects, collaborate with your team, and build your profile.</p>
+          </div>
           <AuthField id="regName" label="Full name" autoComplete="name" value={form.name} onChange={set("name")} error={errors.name} />
           <AuthField id="regEmail" label="Email" type="email" autoComplete="email" value={form.email} onChange={set("email")} error={errors.email} />
           <AuthField id="regPassword" label="Password" type="password" autoComplete="new-password" value={form.password} onChange={set("password")} error={errors.password}
@@ -108,18 +114,8 @@ export function RegisterPage() {
           <AuthField id="regConfirm" label="Confirm password" type="password" autoComplete="new-password" value={form.confirm} onChange={set("confirm")} error={errors.confirm} />
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
           {message && <p className="form-status error-status" role="alert">{message}</p>}
-          <p>Already registered? <Link to="/login">Log in</Link></p>
+          <p className="auth-switch">Already registered? <Link to="/login">Log in</Link></p>
         </form>
-        <aside className="rule-box" aria-labelledby="rolesTitle">
-          <h2 id="rolesTitle" className="h3">Roles</h2>
-          <ul>
-            <li><strong>Student</strong> – submit projects and manage your own.</li>
-            <li><strong>Reviewer</strong> – faculty and recruiters; rate and comment on projects.</li>
-            <li><strong>Moderator</strong> – approves new submissions and handles reports.</li>
-            <li><strong>Admin</strong> – manages everything, including user roles.</li>
-          </ul>
-          <p className="help">New accounts start as students. An admin can make you a reviewer or moderator.</p>
-        </aside>
       </div>
     </section>
   );
